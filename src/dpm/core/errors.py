@@ -26,3 +26,11 @@ class InvalidSecretNameError(SecretError):
 
 class SecretStoreError(SecretError):
     """비밀값 저장소(keyring 등)를 쓸 수 없음."""
+
+
+class DatabaseError(DpmError):
+    """DB 읽기·쓰기 실패."""
+
+
+class MigrationError(DatabaseError):
+    """스키마 마이그레이션 또는 마이그레이션 전 스냅샷 실패. DB 는 바뀌지 않은 상태다."""

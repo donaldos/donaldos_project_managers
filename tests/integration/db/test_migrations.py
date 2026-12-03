@@ -1,0 +1,167 @@
+"""마이그레이션 테스트 — 업그레이드·다운그레이드, 모델과 스크립트 일치, 마이그레이션 전 스냅샷."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import Engine, inspect, text
+
+from dpm.adapters.db.migrations import (
+    SNAPSHOT_PREFIX,
+    alembic_config,
+    current_revision,
+    head_revision,
+    prune_snapshots,
+    upgrade_to_head,
+)
+from dpm.adapters.db.models import Base
+from dpm.core.errors import MigrationError
+from tests.fakes.clock import FixedClock
+
+APP_TABLES = {"app_meta", "job_runs", "audit_log"}
+
+
+def tables(engine: Engine) -> set[str]:
+    return set(inspect(engine).get_table_names())
+
+
+def alembic(engine: Engine, action: str, revision: str) -> None:
+    with engine.begin() as conn:
+        getattr(command, action)(alembic_config(conn), revision)
+
+
+# ---------------------------------------------------------------- 스키마
+
+
+def test_빈_DB를_head까지_올리고_스냅샷은_만들지_않는다(
+    raw_engine: Engine, snapshot_dir: Path, clock: FixedClock
+) -> None:
+    snap = upgrade_to_head(raw_engine, snapshot_dir=snapshot_dir, now=clock.now())
+
+    assert snap is None
+    assert not snapshot_dir.exists()
+    assert tables(raw_engine) == APP_TABLES | {"alembic_version"}
+    assert current_revision(raw_engine) == head_revision()
+
+
+def test_이미_최신이면_아무것도_하지_않는다(
+    engine: Engine, snapshot_dir: Path, clock: FixedClock
+) -> None:
+    assert upgrade_to_head(engine, snapshot_dir=snapshot_dir, now=clock.now()) is None
+    assert not snapshot_dir.exists()
+
+
+def test_모든_리비전은_올리고_내리고_다시_올릴_수_있다(raw_engine: Engine) -> None:
+    """stairway: 리비전마다 upgrade → downgrade → upgrade."""
+    script = ScriptDirectory.from_config(alembic_config())
+    revisions = list(reversed(list(script.walk_revisions())))
+    assert revisions, "마이그레이션이 하나도 없음"
+
+    for rev in revisions:
+        down = rev.down_revision or "base"
+        assert isinstance(down, str), "병합 리비전은 아직 없다고 가정"
+        alembic(raw_engine, "upgrade", rev.revision)
+        alembic(raw_engine, "downgrade", down)
+        alembic(raw_engine, "upgrade", rev.revision)
+        assert current_revision(raw_engine) == rev.revision
+
+
+def test_base까지_내리면_앱_테이블이_모두_사라진다(engine: Engine) -> None:
+    alembic(engine, "downgrade", "base")
+
+    assert tables(engine) & APP_TABLES == set()
+    assert current_revision(engine) is None
+
+
+def test_모델과_마이그레이션_스크립트가_일치한다(engine: Engine) -> None:
+    """모델을 바꾸고 마이그레이션을 빠뜨리면 실패한다."""
+    with engine.connect() as conn:
+        ctx = MigrationContext.configure(conn, opts={"compare_type": True})
+        diff = compare_metadata(ctx, Base.metadata)
+
+    assert diff == []
+
+
+# ---------------------------------------------------------------- 스냅샷
+
+
+@pytest.fixture
+def old_db_with_data(engine: Engine) -> Engine:
+    """적용할 마이그레이션이 남은 '이전 버전' DB 를 흉내 낸다: base 로 내리고 데이터를 남긴다."""
+    alembic(engine, "downgrade", "base")
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE legacy_note (v TEXT)"))
+        conn.execute(text("INSERT INTO legacy_note VALUES ('지켜야 할 데이터')"))
+    return engine
+
+
+def test_마이그레이션_전에_스냅샷을_만든다(
+    old_db_with_data: Engine, snapshot_dir: Path, clock: FixedClock
+) -> None:
+    snap = upgrade_to_head(old_db_with_data, snapshot_dir=snapshot_dir, now=clock.now())
+
+    assert snap is not None
+    assert snap.parent == snapshot_dir
+    assert snap.name == f"{SNAPSHOT_PREFIX}20261203-090000-base.db"
+    with sqlite3.connect(snap) as conn:
+        assert conn.execute("SELECT v FROM legacy_note").fetchall() == [("지켜야 할 데이터",)]
+        snap_tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
+    assert snap_tables & APP_TABLES == set()  # 마이그레이션 전 상태
+    assert current_revision(old_db_with_data) == head_revision()
+
+
+def test_스냅샷이_실패하면_마이그레이션하지_않는다(
+    old_db_with_data: Engine, tmp_path: Path, clock: FixedClock
+) -> None:
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("파일이라 폴더를 만들 수 없음")
+
+    with pytest.raises(MigrationError, match="스냅샷 실패"):
+        upgrade_to_head(old_db_with_data, snapshot_dir=blocker / "sub", now=clock.now())
+
+    assert current_revision(old_db_with_data) is None
+    assert tables(old_db_with_data) & APP_TABLES == set()
+
+
+def test_오래된_스냅샷은_정해진_개수만_남긴다(
+    old_db_with_data: Engine, snapshot_dir: Path, clock: FixedClock
+) -> None:
+    snapshot_dir.mkdir(parents=True)
+    for day in range(1, 4):
+        (snapshot_dir / f"{SNAPSHOT_PREFIX}202611{day:02d}-000000-base.db").write_bytes(b"")
+    unrelated = snapshot_dir / "keep-me.txt"
+    unrelated.write_text("x")
+
+    snap = upgrade_to_head(old_db_with_data, snapshot_dir=snapshot_dir, now=clock.now(), keep=2)
+
+    remaining = sorted(p.name for p in snapshot_dir.glob(f"{SNAPSHOT_PREFIX}*.db"))
+    assert snap is not None
+    assert remaining == [f"{SNAPSHOT_PREFIX}20261103-000000-base.db", snap.name]
+    assert unrelated.exists()
+
+
+def test_prune_keep_0이면_모두_지운다(tmp_path: Path) -> None:
+    for i in range(3):
+        (tmp_path / f"{SNAPSHOT_PREFIX}{i}.db").write_bytes(b"")
+
+    removed = prune_snapshots(tmp_path, keep=0)
+
+    assert len(removed) == 3
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_스냅샷_이름에_가짜_시계_시각이_들어간다(
+    old_db_with_data: Engine, snapshot_dir: Path, clock: FixedClock
+) -> None:
+    later = clock.advance(hours=5, minutes=7)
+
+    snap = upgrade_to_head(old_db_with_data, snapshot_dir=snapshot_dir, now=later)
+
+    assert snap is not None
+    assert "20261203-140700" in snap.name

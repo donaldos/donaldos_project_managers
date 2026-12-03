@@ -30,6 +30,7 @@ from dpm.core.errors import ConfigError, ConfigNotFoundError
 APP_NAME = "dpm"
 CONFIG_ENV_VAR = "DPM_CONFIG"
 CONFIG_FILENAME = "config.toml"
+DB_FILENAME = "dpm.db"
 SERVER_HOST = "127.0.0.1"  # 보안 원칙: 로컬 바인딩만 허용하므로 설정으로 바꿀 수 없다
 
 
@@ -156,6 +157,10 @@ class Settings(BaseSettings):
     @property
     def backup_dir(self) -> Path:
         return self.paths.backup_dir or self.data_dir / "backups"
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / DB_FILENAME
 
 
 def default_config_path() -> Path:

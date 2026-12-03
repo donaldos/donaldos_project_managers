@@ -24,7 +24,7 @@
 - [x] 0-1 저장소: git, `pyproject.toml`(uv, src 레이아웃, 진입점 `dpm`), ruff·mypy·pytest·import-linter, pre-commit, `.gitignore` (2026-12-03)
 - [x] 0-2 설정: `Settings`(pydantic-settings) — `config.toml` 위치는 `platformdirs` 기본값, `DPM_CONFIG` 환경변수로 변경 가능 (2026-12-03)
 - [x] 0-3 비밀값: `SecretStore` 포트 + keyring 어댑터 (`dpm secret set imap` 등) (2026-12-03)
-- [ ] 0-4 DB: SQLAlchemy 2.0 + Alembic, SQLite(WAL), Unit of Work, 마이그레이션 전 자동 스냅샷
+- [x] 0-4 DB: SQLAlchemy 2.0 + Alembic, SQLite(WAL), Unit of Work, 마이그레이션 전 자동 스냅샷 (2026-12-03) — 테이블은 app_meta·job_runs·audit_log만
 - [ ] 0-5 웹 골격: FastAPI 앱 팩토리, Jinja2 + HTMX 레이아웃, Host/Origin 검사, CSRF, `/healthz`
 - [ ] 0-6 CLI: `dpm init`(설정 마법사), `serve`, `doctor`, `migrate`, `backup`, `restore`
 - [ ] 0-7 작업 실행 기록: `job_runs` 테이블 + 주기 작업 스케줄러(APScheduler) 골격

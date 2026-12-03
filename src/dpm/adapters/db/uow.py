@@ -1,0 +1,78 @@
+"""SQLAlchemy Unit of Work."""
+
+from __future__ import annotations
+
+from types import TracebackType
+from typing import Self
+
+from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
+
+from dpm.adapters.db.repositories import (
+    SqlAppMetaRepository,
+    SqlAuditLogRepository,
+    SqlJobRunRepository,
+)
+from dpm.core.errors import DatabaseError
+
+
+class SqlAlchemyUnitOfWork:
+    """`with` 블록 하나 = 세션 하나 = 트랜잭션 하나. commit 없이 나가면 되돌린다."""
+
+    meta: SqlAppMetaRepository
+    job_runs: SqlJobRunRepository
+    audit: SqlAuditLogRepository
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+        self._session: Session | None = None
+
+    def __enter__(self) -> Self:
+        if self._session is not None:
+            raise RuntimeError("UnitOfWork 는 중첩해서 열 수 없습니다")
+        session = self._session_factory()
+        self._session = session
+        self.meta = SqlAppMetaRepository(session)
+        self.job_runs = SqlJobRunRepository(session)
+        self.audit = SqlAuditLogRepository(session)
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        session = self._require_session()
+        try:
+            session.rollback()  # commit 했다면 되돌릴 것이 없다
+        finally:
+            session.close()
+            self._session = None
+        if isinstance(exc, SQLAlchemyError):
+            raise DatabaseError(f"DB 작업 실패: {type(exc).__name__}") from exc
+
+    def commit(self) -> None:
+        try:
+            self._require_session().commit()
+        except SQLAlchemyError as exc:
+            raise DatabaseError(f"DB 저장 실패: {type(exc).__name__}") from exc
+
+    def rollback(self) -> None:
+        self._require_session().rollback()
+
+    def _require_session(self) -> Session:
+        if self._session is None:
+            raise RuntimeError("UnitOfWork 가 열려 있지 않습니다 (with 블록 안에서 사용)")
+        return self._session
+
+
+class SqlAlchemyUnitOfWorkFactory:
+    """호출할 때마다 새 UnitOfWork 를 만든다 (`ports.uow.UnitOfWorkFactory`)."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._session_factory = sessionmaker(engine, expire_on_commit=False)
+
+    def __call__(self) -> SqlAlchemyUnitOfWork:
+        return SqlAlchemyUnitOfWork(self._session_factory)

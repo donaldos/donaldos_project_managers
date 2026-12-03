@@ -5,9 +5,11 @@ description = "개인용 업무 프로젝트 관리 도구 — 프로젝트별 �
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.14",
     "keyring>=25",
     "platformdirs>=4.3",
     "pydantic-settings>=2.6",
+    "sqlalchemy>=2.0.36",
     "typer>=0.15",
 ]
 

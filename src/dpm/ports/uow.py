@@ -1,0 +1,41 @@
+"""Unit of Work 포트 — 서비스 메서드 1개 = UoW 1개 = 트랜잭션 1개.
+
+사용법::
+
+    with uow_factory() as uow:
+        uow.job_runs.add(...)
+        uow.commit()          # commit 하지 않고 블록을 나가면 모두 되돌린다
+"""
+
+from collections.abc import Callable
+from types import TracebackType
+from typing import Protocol, Self
+
+from dpm.ports.repositories import AppMetaRepository, AuditLogRepository, JobRunRepository
+
+
+class UnitOfWork(Protocol):
+    @property
+    def meta(self) -> AppMetaRepository: ...
+
+    @property
+    def job_runs(self) -> JobRunRepository: ...
+
+    @property
+    def audit(self) -> AuditLogRepository: ...
+
+    def __enter__(self) -> Self: ...
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None: ...
+
+    def commit(self) -> None: ...
+
+    def rollback(self) -> None: ...
+
+
+UnitOfWorkFactory = Callable[[], UnitOfWork]
