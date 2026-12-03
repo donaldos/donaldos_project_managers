@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# 로컬 데이터·비밀값 (절대 커밋 금지)
+data/
+*.db
+*.db-wal
+*.db-shm
+config.toml
+.env
+*.env
+key.txt
+client_secret*.json
+*token*.json
+*secrets*.json
+
+# 편집기
+.idea/
+.vscode/*
+!.vscode/tasks.json
+!.vscode/settings.json
