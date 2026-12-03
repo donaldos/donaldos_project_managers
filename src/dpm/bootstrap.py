@@ -7,6 +7,7 @@ adapters 를 생성하는 곳은 이 모듈 하나뿐이다 (docs/ARCHITECTURE.m
 
 from __future__ import annotations
 
+from fastapi import FastAPI
 from sqlalchemy import Engine
 
 from dpm.adapters.db.engine import create_sqlite_engine
@@ -20,6 +21,7 @@ from dpm.ports.clock import Clock
 from dpm.ports.secrets import SecretStore
 from dpm.ports.uow import UnitOfWorkFactory
 from dpm.services.secrets import SecretService
+from dpm.web.app import create_app
 
 PRE_MIGRATE_DIRNAME = "pre-migrate"
 
@@ -86,6 +88,11 @@ class Container:
         if self._uow_factory is None:
             self._uow_factory = SqlAlchemyUnitOfWorkFactory(self.engine())
         return self._uow_factory
+
+    # ------------------------------------------------------------ 웹
+
+    def web_app(self) -> FastAPI:
+        return create_app(self)
 
     def close(self) -> None:
         if self._engine is not None:

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}대시보드{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <h1>대시보드</h1>
+  {% if me_name %}<p class="muted">{{ me_name }} 님의 프로젝트 현황</p>{% endif %}
+</section>
+
+<section class="kpis" aria-label="요약">
+  <div class="kpi"><span class="kpi-label">진행 프로젝트</span><span class="kpi-value">—</span></div>
+  <div class="kpi"><span class="kpi-label">열린 이슈</span><span class="kpi-value">—</span></div>
+  <div class="kpi"><span class="kpi-label">오늘 할 일</span><span class="kpi-value">—</span></div>
+  <div class="kpi"><span class="kpi-label">응답 대기</span><span class="kpi-value">—</span></div>
+</section>
+
+<section class="empty">
+  <h2>아직 프로젝트가 없습니다</h2>
+  <p class="muted">프로젝트 등록 기능은 다음 단계에서 추가됩니다.</p>
+</section>
+{% endblock %}

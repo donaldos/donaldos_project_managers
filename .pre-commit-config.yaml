@@ -1,3 +1,6 @@
+# 외부에서 가져온 파일은 원본 그대로 둔다 (SHA-256 기록: src/dpm/web/static/vendor/README.md)
+exclude: ^src/dpm/web/static/vendor/
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
