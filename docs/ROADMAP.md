@@ -28,7 +28,10 @@
 - [x] 0-5 웹 골격: FastAPI 앱 팩토리, Jinja2 + HTMX 레이아웃, Host/Origin 검사, CSRF, `/healthz` (2026-12-03)
 - [x] 0-6 CLI: `dpm init`(설정 마법사), `serve`, `doctor`, `migrate`, `backup`, `restore` (2026-12-03) — 백업 보관 개수 정리는 8-1
 - [x] 0-7 작업 실행 기록: `job_runs` 테이블 + 주기 작업 스케줄러(APScheduler) 골격 (2026-12-03) — 등록된 작업은 아직 없음
+- [ ] 0-8 Windows 실기 확인: Windows 에 uv 설치 → `uv tool install .` → `dpm init` → `dpm doctor` 전 항목 정상(keyring = 자격 증명 관리자) → `dpm serve` 화면 → `dpm secret set/get` 실제 저장
 - **완료 기준:** `uv tool install .` 후 `dpm init` → `dpm serve`로 빈 화면이 뜨고, `doctor`·테스트·`lint-imports` 통과
+  - 점검 (2026-12-03, WSL Ubuntu · Python 3.12/3.14): 격리 폴더에 `uv tool install .` → 저장소 밖에서 `init` → `serve` 화면·정적 파일 200 ✔ · 테스트 212개 ✔ · `lint-imports` 계약 4개 ✔ · mypy·ruff·pre-commit 전체 ✔
+  - 미충족: `doctor` 의 keyring 항목 실패 — WSL 에는 keyring 저장소가 없음(설계상 Windows 대상). 0-8 에서 확인 후 완료 처리
 
 ## 1. 프로젝트·담당자 관리
 
