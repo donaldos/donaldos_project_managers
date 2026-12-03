@@ -7,33 +7,54 @@ adapters 를 생성하는 곳은 이 모듈 하나뿐이다 (docs/ARCHITECTURE.m
 
 from __future__ import annotations
 
+import logging
+from pathlib import Path
+
+import uvicorn
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
+from dpm.adapters.db.admin import SqliteDatabaseAdmin
 from dpm.adapters.db.engine import create_sqlite_engine
+from dpm.adapters.db.health import DatabaseCheck
 from dpm.adapters.db.migrations import upgrade_to_head
 from dpm.adapters.db.uow import SqlAlchemyUnitOfWorkFactory
+from dpm.adapters.scheduler import APSchedulerAdapter
+from dpm.adapters.secrets.health import KeyringCheck
 from dpm.adapters.secrets.keyring_store import KeyringSecretStore
+from dpm.adapters.system import ConfigCheck, WritableDirCheck, port_in_use
 from dpm.cli import app
 from dpm.core.clock import SystemClock
-from dpm.core.config import Settings, load_settings
+from dpm.core.config import SERVER_HOST, Settings, load_settings, resolve_config_path
+from dpm.core.errors import ConfigError, DpmError
+from dpm.core.logging import configure_logging
 from dpm.ports.clock import Clock
+from dpm.ports.health import HealthCheck
 from dpm.ports.secrets import SecretStore
 from dpm.ports.uow import UnitOfWorkFactory
+from dpm.services.doctor import DoctorService, SecretsCheck, SkippedCheck
+from dpm.services.jobs import JobRecorder
+from dpm.services.maintenance import MaintenanceService
 from dpm.services.secrets import SecretService
-from dpm.web.app import create_app
+from dpm.web.app import Lifecycle, create_app
+from dpm.worker.jobs import default_jobs
+from dpm.worker.scheduler import JobScheduler
 
 PRE_MIGRATE_DIRNAME = "pre-migrate"
+PACKAGE_DIR = Path(__file__).resolve().parent
+WEB_APP_FACTORY = "dpm.bootstrap:create_web_app"
 
 
 class Container:
     def __init__(
         self,
         *,
+        config_path: Path | None = None,
         settings: Settings | None = None,
         clock: Clock | None = None,
         secret_store: SecretStore | None = None,
     ) -> None:
+        self._config_path = config_path
         self._settings = settings
         self._clock = clock
         self._secret_store = secret_store
@@ -43,9 +64,14 @@ class Container:
 
     # ------------------------------------------------------------ 기반
 
+    def config_path(self) -> Path:
+        if self._config_path is None:
+            self._config_path = resolve_config_path()
+        return self._config_path
+
     def settings(self) -> Settings:
         if self._settings is None:
-            self._settings = load_settings()
+            self._settings = load_settings(self.config_path())
         return self._settings
 
     def clock(self) -> Clock:
@@ -89,10 +115,80 @@ class Container:
             self._uow_factory = SqlAlchemyUnitOfWorkFactory(self.engine())
         return self._uow_factory
 
+    def maintenance(self) -> MaintenanceService:
+        settings = self.settings()
+        admin = SqliteDatabaseAdmin(
+            settings.db_path, snapshot_dir=settings.backup_dir / PRE_MIGRATE_DIRNAME
+        )
+        return MaintenanceService(
+            admin, self.clock(), backup_dir=settings.backup_dir, uow_factory=self.uow_factory
+        )
+
+    # ------------------------------------------------------------ 점검
+
+    def doctor(self) -> DoctorService:
+        checks: list[HealthCheck] = [ConfigCheck(self.config_path())]
+        try:
+            settings = self.settings()
+        except ConfigError:
+            reason = "설정 파일을 먼저 고쳐야 함"
+            checks += [
+                SkippedCheck("데이터 폴더", reason),
+                SkippedCheck("DB", reason),
+                KeyringCheck(),
+                SkippedCheck("비밀값", reason),
+            ]
+        else:
+            checks += [
+                WritableDirCheck("데이터 폴더", settings.data_dir),
+                WritableDirCheck("백업 폴더", settings.backup_dir),
+                DatabaseCheck(settings.db_path),
+                KeyringCheck(),
+                SecretsCheck(settings, self.secret_store()),
+            ]
+        return DoctorService(checks)
+
+    # ------------------------------------------------------------ 주기 작업
+
+    def job_recorder(self) -> JobRecorder:
+        return JobRecorder(self.uow_factory(), self.clock())
+
+    def scheduler(self) -> JobScheduler:
+        return JobScheduler(APSchedulerAdapter(), self.job_recorder, default_jobs())
+
     # ------------------------------------------------------------ 웹
 
-    def web_app(self) -> FastAPI:
-        return create_app(self)
+    def web_app(self, *, background: bool = False) -> FastAPI:
+        """background=True 면 서버 수명에 맞춰 스케줄러를 돌리고 종료 시 DB 를 닫는다."""
+        lifecycle: list[Lifecycle] = [self.scheduler(), _Closer(self)] if background else []
+        return create_app(self, lifecycle=lifecycle)
+
+    def server_running(self) -> bool:
+        try:
+            port = self.settings().server.port
+        except ConfigError:
+            return False
+        return port_in_use(SERVER_HOST, port)
+
+    def serve(self, *, port: int | None, reload: bool) -> None:
+        settings = self.settings()  # 설정 문제는 서버를 띄우기 전에 알린다
+        port = port or settings.server.port
+        if not 1024 <= port <= 65535:
+            raise DpmError(f"포트는 1024~65535 사이여야 합니다: {port}")
+        if port_in_use(SERVER_HOST, port):
+            raise DpmError(f"포트 {port} 를 이미 쓰고 있습니다 (dpm 이 이미 실행 중인지 확인)")
+        configure_logging(logging.INFO)
+        uvicorn.run(
+            WEB_APP_FACTORY,
+            factory=True,
+            host=SERVER_HOST,
+            port=port,
+            reload=reload,
+            reload_dirs=[str(PACKAGE_DIR)] if reload else None,
+            log_config=None,  # configure_logging 설정을 그대로 쓴다
+            server_header=False,
+            proxy_headers=False,
+        )
 
     def close(self) -> None:
         if self._engine is not None:
@@ -101,8 +197,28 @@ class Container:
             self._uow_factory = None
 
 
+class _Closer:
+    """서버 종료 시 DB 연결을 닫는다."""
+
+    def __init__(self, container: Container) -> None:
+        self._container = container
+
+    def start(self) -> None:
+        pass
+
+    def stop(self) -> None:
+        self._container.close()
+
+
+def create_web_app() -> FastAPI:
+    """uvicorn factory (`dpm serve`, --reload 의 자식 프로세스에서도 호출된다)."""
+    configure_logging(logging.INFO)
+    return Container().web_app(background=True)
+
+
 def main() -> None:
     """`dpm` 콘솔 스크립트 진입점."""
+    configure_logging(logging.WARNING)
     container = Container()
     try:
         app(obj=container)

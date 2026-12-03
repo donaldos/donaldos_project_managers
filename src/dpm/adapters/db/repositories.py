@@ -58,6 +58,14 @@ class SqlJobRunRepository:
             stmt = stmt.where(JobRunRow.job == job)
         return [_job_run(r) for r in self._s.scalars(stmt.limit(limit))]
 
+    def running(self) -> list[JobRun]:
+        stmt = (
+            select(JobRunRow)
+            .where(JobRunRow.finished_at.is_(None))
+            .order_by(JobRunRow.started_at, JobRunRow.id)
+        )
+        return [_job_run(r) for r in self._s.scalars(stmt)]
+
 
 class SqlAuditLogRepository:
     def __init__(self, session: Session) -> None:

@@ -9,40 +9,13 @@ from collections.abc import Iterator
 
 import keyring
 import pytest
-from keyring.backend import KeyringBackend
 from keyring.backends import fail
-from keyring.errors import KeyringError, PasswordDeleteError
 
 from dpm.adapters.secrets.keyring_store import KeyringSecretStore
 from dpm.core.errors import SecretStoreError
 from dpm.ports.secrets import SecretStore
+from tests.fakes.keyring_backend import BrokenKeyring, MemoryKeyring
 from tests.fakes.secrets import InMemorySecretStore
-
-
-class MemoryKeyring(KeyringBackend):
-    priority = 1
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.store: dict[tuple[str, str], str] = {}
-
-    def get_password(self, service: str, username: str) -> str | None:
-        return self.store.get((service, username))
-
-    def set_password(self, service: str, username: str, password: str) -> None:
-        self.store[(service, username)] = password
-
-    def delete_password(self, service: str, username: str) -> None:
-        if self.store.pop((service, username), None) is None:
-            raise PasswordDeleteError("없음")
-
-
-class BrokenKeyring(MemoryKeyring):
-    def get_password(self, service: str, username: str) -> str | None:
-        raise KeyringError("백엔드 내부 오류 TOPSECRET")
-
-    def set_password(self, service: str, username: str, password: str) -> None:
-        raise KeyringError("백엔드 내부 오류 TOPSECRET")
 
 
 @pytest.fixture

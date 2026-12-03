@@ -19,6 +19,7 @@ from sqlalchemy import Connection, Engine, inspect
 from sqlalchemy.exc import SQLAlchemyError
 
 from dpm.core.errors import MigrationError
+from dpm.domain.maintenance import MigrationReport
 
 log = logging.getLogger(__name__)
 
@@ -53,10 +54,17 @@ def _has_tables(engine: Engine) -> bool:
     return bool(inspect(engine).get_table_names())
 
 
-def snapshot(db_path: Path, snapshot_dir: Path, *, now: datetime, label: str) -> Path:
+def snapshot(
+    db_path: Path,
+    snapshot_dir: Path,
+    *,
+    now: datetime,
+    label: str,
+    prefix: str = SNAPSHOT_PREFIX,
+) -> Path:
     """SQLite 백업 API 로 일관된 사본을 만든다 (WAL 내용 포함)."""
     snapshot_dir.mkdir(parents=True, exist_ok=True)
-    target = snapshot_dir / f"{SNAPSHOT_PREFIX}{now:%Y%m%d-%H%M%S}-{label}.db"
+    target = snapshot_dir / f"{prefix}{now:%Y%m%d-%H%M%S}-{label}.db"
     src = sqlite3.connect(db_path)
     try:
         dst = sqlite3.connect(target)
@@ -84,14 +92,14 @@ def upgrade_to_head(
     snapshot_dir: Path,
     now: datetime,
     keep: int = DEFAULT_KEEP,
-) -> Path | None:
-    """DB 를 최신 스키마로 올린다. 만든 스냅샷 경로를 돌려준다(필요 없었으면 None)."""
+) -> MigrationReport:
+    """DB 를 최신 스키마로 올린다. 스냅샷은 실제로 마이그레이션할 때만 만든다."""
     db_path = Path(engine.url.database or "")
     try:
         head = head_revision()
         current = current_revision(engine)
         if current == head:
-            return None
+            return MigrationReport(from_revision=current, to_revision=head)
 
         snap: Path | None = None
         if _has_tables(engine):  # 새 DB 는 지킬 것이 없다
@@ -106,7 +114,7 @@ def upgrade_to_head(
 
         with engine.begin() as conn:
             command.upgrade(alembic_config(conn), "head")
-        log.info("마이그레이션 완료", extra={"from": current, "to": head})
-        return snap
+        log.info("마이그레이션 완료", extra={"from_revision": current, "to_revision": head})
+        return MigrationReport(from_revision=current, to_revision=head, snapshot=snap)
     except SQLAlchemyError as exc:
         raise MigrationError(f"마이그레이션 실패: {type(exc).__name__}: {exc}") from exc

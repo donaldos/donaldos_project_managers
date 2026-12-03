@@ -42,9 +42,12 @@ def alembic(engine: Engine, action: str, revision: str) -> None:
 def test_빈_DB를_head까지_올리고_스냅샷은_만들지_않는다(
     raw_engine: Engine, snapshot_dir: Path, clock: FixedClock
 ) -> None:
-    snap = upgrade_to_head(raw_engine, snapshot_dir=snapshot_dir, now=clock.now())
+    report = upgrade_to_head(raw_engine, snapshot_dir=snapshot_dir, now=clock.now())
 
-    assert snap is None
+    assert report.from_revision is None
+    assert report.to_revision == head_revision()
+    assert report.changed is True
+    assert report.snapshot is None
     assert not snapshot_dir.exists()
     assert tables(raw_engine) == APP_TABLES | {"alembic_version"}
     assert current_revision(raw_engine) == head_revision()
@@ -53,7 +56,10 @@ def test_빈_DB를_head까지_올리고_스냅샷은_만들지_않는다(
 def test_이미_최신이면_아무것도_하지_않는다(
     engine: Engine, snapshot_dir: Path, clock: FixedClock
 ) -> None:
-    assert upgrade_to_head(engine, snapshot_dir=snapshot_dir, now=clock.now()) is None
+    report = upgrade_to_head(engine, snapshot_dir=snapshot_dir, now=clock.now())
+
+    assert report.changed is False
+    assert report.snapshot is None
     assert not snapshot_dir.exists()
 
 
@@ -104,9 +110,9 @@ def old_db_with_data(engine: Engine) -> Engine:
 def test_마이그레이션_전에_스냅샷을_만든다(
     old_db_with_data: Engine, snapshot_dir: Path, clock: FixedClock
 ) -> None:
-    snap = upgrade_to_head(old_db_with_data, snapshot_dir=snapshot_dir, now=clock.now())
+    snap = upgrade_to_head(old_db_with_data, snapshot_dir=snapshot_dir, now=clock.now()).snapshot
 
-    assert snap is not None
+    assert isinstance(snap, Path)
     assert snap.parent == snapshot_dir
     assert snap.name == f"{SNAPSHOT_PREFIX}20261203-090000-base.db"
     with sqlite3.connect(snap) as conn:
@@ -138,7 +144,9 @@ def test_오래된_스냅샷은_정해진_개수만_남긴다(
     unrelated = snapshot_dir / "keep-me.txt"
     unrelated.write_text("x")
 
-    snap = upgrade_to_head(old_db_with_data, snapshot_dir=snapshot_dir, now=clock.now(), keep=2)
+    snap = upgrade_to_head(
+        old_db_with_data, snapshot_dir=snapshot_dir, now=clock.now(), keep=2
+    ).snapshot
 
     remaining = sorted(p.name for p in snapshot_dir.glob(f"{SNAPSHOT_PREFIX}*.db"))
     assert snap is not None
@@ -161,7 +169,7 @@ def test_스냅샷_이름에_가짜_시계_시각이_들어간다(
 ) -> None:
     later = clock.advance(hours=5, minutes=7)
 
-    snap = upgrade_to_head(old_db_with_data, snapshot_dir=snapshot_dir, now=later)
+    snap = upgrade_to_head(old_db_with_data, snapshot_dir=snapshot_dir, now=later).snapshot
 
     assert snap is not None
     assert "20261203-140700" in snap.name

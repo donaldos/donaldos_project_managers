@@ -1,0 +1,260 @@
+"""`dpm init / doctor / migrate / backup / restore / serve` e2e (CliRunner, 임시 폴더)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from click.testing import Result
+from typer.testing import CliRunner
+
+from dpm.adapters.db.migrations import head_revision
+from dpm.bootstrap import Container
+from dpm.cli import EXIT_ERROR, EXIT_NOT_FOUND, app
+from dpm.core.config import CONFIG_ENV_VAR, PathsConfig, Settings, load_settings
+from dpm.core.config_writer import InitAnswers, render_config, write_config
+from tests.fakes.clock import FixedClock
+from tests.fakes.keyring_backend import MemoryKeyring, keyring_backend
+from tests.fakes.secrets import InMemorySecretStore
+
+runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def _memory_keyring() -> Iterator[None]:
+    with keyring_backend(MemoryKeyring()):
+        yield
+
+
+@pytest.fixture
+def config_path(tmp_path: Path) -> Path:
+    path = tmp_path / "config.toml"
+    write_config(path, render_config(InitAnswers(name="홍길동")))
+    return path
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(paths=PathsConfig(data_dir=tmp_path / "data"))
+
+
+@pytest.fixture
+def dpm(config_path: Path, settings: Settings) -> Callable[..., Result]:
+    """호출마다 새 Container 로 명령을 실행한다 (실제 프로세스처럼)."""
+
+    def run(*args: str, input: str | None = None, **container_kw: Any) -> Result:
+        kw: dict[str, Any] = {
+            "config_path": config_path,
+            "settings": settings,
+            "clock": FixedClock(),
+            "secret_store": InMemorySecretStore(),
+        }
+        kw.update(container_kw)
+        container = Container(**kw)
+        try:
+            return runner.invoke(app, list(args), input=input, obj=container)
+        finally:
+            container.close()
+
+    return run
+
+
+# ---------------------------------------------------------------- init
+
+
+@pytest.fixture
+def init_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "새설정" / "config.toml"
+    monkeypatch.setenv(CONFIG_ENV_VAR, str(path))
+    return path
+
+
+def test_init은_기본값으로_설정_파일을_만든다(init_target: Path) -> None:
+    result = runner.invoke(app, ["init"], input="홍길동\nme@x.com, alias@x.com\n\n\nn\n")
+
+    assert result.exit_code == 0, result.output
+    s = load_settings(init_target)
+    assert s.me.name == "홍길동"
+    assert s.me.emails == ["me@x.com", "alias@x.com"]
+    assert (s.server.port, s.ai.provider, s.ai.enabled) == (8765, "none", False)
+    assert "dpm doctor" in result.output
+    assert "secret set" not in result.output
+
+
+def test_init_메일_계정과_API_키_안내(init_target: Path) -> None:
+    answers = "홍길동\nme@x.com\n9000\nanthropic\ny\n회사\nimap.x.com\n\n"
+
+    result = runner.invoke(app, ["init"], input=answers)
+
+    assert result.exit_code == 0, result.output
+    [account] = load_settings(init_target).mail.accounts
+    assert (account.name, account.host, account.user) == ("회사", "imap.x.com", "me@x.com")
+    assert "dpm secret set mail:회사" in result.output
+    assert "dpm secret set anthropic" in result.output
+
+
+def test_init_목록에_없는_AI_방식은_다시_묻는다(init_target: Path) -> None:
+    result = runner.invoke(app, ["init"], input="a\n\n\nopenai\nclaude_cli\nn\n")
+
+    assert result.exit_code == 0, result.output
+    assert load_settings(init_target).ai.provider == "claude_cli"
+
+
+def test_init_이미_있으면_멈추고_force면_bak을_남긴다(init_target: Path) -> None:
+    init_target.parent.mkdir(parents=True)
+    init_target.write_text('[me]\nname = "예전"\n', encoding="utf-8")
+
+    refused = runner.invoke(app, ["init"], input="새\n\n\n\nn\n")
+    forced = runner.invoke(app, ["init", "--force"], input="새\n\n\n\nn\n")
+
+    assert refused.exit_code == EXIT_NOT_FOUND
+    assert "--force" in refused.output
+    assert forced.exit_code == 0, forced.output
+    assert load_settings(init_target).me.name == "새"
+    assert 'name = "예전"' in init_target.with_name("config.toml.bak").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------- doctor
+
+
+def test_doctor_정상_설정이면_종료코드_0(dpm: Callable[..., Result], settings: Settings) -> None:
+    result = dpm("doctor")
+
+    assert result.exit_code == 0, result.output
+    for name in ("설정 파일", "데이터 폴더", "DB", "keyring", "비밀값"):
+        assert name in result.output
+    assert "→ dpm serve 또는 dpm migrate 로 생성" in result.output  # DB 아직 없음 경고
+    assert "실패 0" in result.output
+    assert not settings.db_path.exists()  # doctor 는 DB 를 만들지 않음
+
+
+def test_doctor_설정_파일이_없으면_실패(dpm: Callable[..., Result], tmp_path: Path) -> None:
+    result = dpm("doctor", config_path=tmp_path / "없음.toml", settings=None)
+
+    assert result.exit_code == EXIT_NOT_FOUND
+    assert "→ dpm init" in result.output
+    assert "건너뜀" in result.output
+
+
+# ---------------------------------------------------------------- migrate·backup·restore
+
+
+def test_migrate는_DB를_만들고_두번째는_이미_최신(dpm: Callable[..., Result]) -> None:
+    first = dpm("migrate")
+    second = dpm("migrate")
+
+    assert first.exit_code == 0, first.output
+    assert f"없음 → {head_revision()}" in first.output
+    assert "이미 최신" in second.output
+
+
+def test_backup은_백업_폴더에_파일을_만든다(dpm: Callable[..., Result], settings: Settings) -> None:
+    dpm("migrate")
+
+    result = dpm("backup")
+
+    assert result.exit_code == 0, result.output
+    expected = settings.backup_dir / "dpm-20261203-090000.db"
+    assert expected.is_file()
+    assert str(expected) in result.output
+
+
+def test_restore_확인_후_복원한다(
+    dpm: Callable[..., Result], settings: Settings, tmp_path: Path
+) -> None:
+    dpm("backup", "--dest", str(tmp_path / "bk"))
+    backup = tmp_path / "bk" / "dpm-20261203-090000.db"
+
+    cancelled = dpm("restore", str(backup), input="n\n")
+    done = dpm("restore", str(backup), input="y\n")
+
+    assert cancelled.exit_code == EXIT_NOT_FOUND
+    assert "취소함" in cancelled.output
+    assert done.exit_code == 0, done.output
+    assert "복원 전 DB 사본" in done.output
+    assert list((settings.backup_dir / "pre-restore").glob("dpm-pre-restore-*.db"))
+
+
+def test_restore_잘못된_파일은_오류(dpm: Callable[..., Result], tmp_path: Path) -> None:
+    bad = tmp_path / "bad.db"
+    bad.write_text("x", encoding="utf-8")
+
+    result = dpm("restore", str(bad), "--yes")
+
+    assert result.exit_code == EXIT_ERROR
+    assert "오류:" in result.output
+
+
+def test_restore_서버가_실행_중이면_거부(
+    dpm: Callable[..., Result], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Container, "server_running", lambda self: True)
+
+    result = dpm("restore", str(tmp_path / "any.db"), "--yes")
+
+    assert result.exit_code == EXIT_ERROR
+    assert "서버가 실행 중" in result.output
+
+
+# ---------------------------------------------------------------- serve
+
+
+@pytest.fixture
+def uvicorn_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        "dpm.bootstrap.uvicorn.run", lambda target, **kw: calls.append({"target": target, **kw})
+    )
+    monkeypatch.setattr("dpm.bootstrap.port_in_use", lambda host, port: False)
+    return calls
+
+
+def test_serve는_127_0_0_1에_설정_포트로_띄운다(
+    dpm: Callable[..., Result], uvicorn_calls: list[dict[str, Any]]
+) -> None:
+    result = dpm("serve")
+
+    assert result.exit_code == 0, result.output
+    [call] = uvicorn_calls
+    assert call["target"] == "dpm.bootstrap:create_web_app"
+    assert (call["factory"], call["host"], call["port"], call["reload"]) == (
+        True,
+        "127.0.0.1",
+        8765,
+        False,
+    )
+
+
+def test_serve_포트와_reload_옵션(
+    dpm: Callable[..., Result], uvicorn_calls: list[dict[str, Any]]
+) -> None:
+    dpm("serve", "--port", "9000", "--reload")
+
+    assert (uvicorn_calls[0]["port"], uvicorn_calls[0]["reload"]) == (9000, True)
+    assert uvicorn_calls[0]["reload_dirs"]
+
+
+def test_serve_잘못된_포트나_사용_중인_포트는_오류(
+    dpm: Callable[..., Result], uvicorn_calls: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bad = dpm("serve", "--port", "80")
+    monkeypatch.setattr("dpm.bootstrap.port_in_use", lambda host, port: True)
+    busy = dpm("serve")
+
+    assert bad.exit_code == EXIT_ERROR
+    assert "1024~65535" in bad.output
+    assert busy.exit_code == EXIT_ERROR
+    assert "이미 쓰고 있습니다" in busy.output
+    assert uvicorn_calls == []
+
+
+def test_serve_설정이_없으면_init_안내(
+    dpm: Callable[..., Result], uvicorn_calls: list[dict[str, Any]], tmp_path: Path
+) -> None:
+    result = dpm("serve", config_path=tmp_path / "없음.toml", settings=None)
+
+    assert result.exit_code == EXIT_ERROR
+    assert "dpm init" in result.output
+    assert uvicorn_calls == []

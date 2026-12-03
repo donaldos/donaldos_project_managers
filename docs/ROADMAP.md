@@ -26,8 +26,8 @@
 - [x] 0-3 비밀값: `SecretStore` 포트 + keyring 어댑터 (`dpm secret set imap` 등) (2026-12-03)
 - [x] 0-4 DB: SQLAlchemy 2.0 + Alembic, SQLite(WAL), Unit of Work, 마이그레이션 전 자동 스냅샷 (2026-12-03) — 테이블은 app_meta·job_runs·audit_log만
 - [x] 0-5 웹 골격: FastAPI 앱 팩토리, Jinja2 + HTMX 레이아웃, Host/Origin 검사, CSRF, `/healthz` (2026-12-03)
-- [ ] 0-6 CLI: `dpm init`(설정 마법사), `serve`, `doctor`, `migrate`, `backup`, `restore`
-- [ ] 0-7 작업 실행 기록: `job_runs` 테이블 + 주기 작업 스케줄러(APScheduler) 골격
+- [x] 0-6 CLI: `dpm init`(설정 마법사), `serve`, `doctor`, `migrate`, `backup`, `restore` (2026-12-03) — 백업 보관 개수 정리는 8-1
+- [x] 0-7 작업 실행 기록: `job_runs` 테이블 + 주기 작업 스케줄러(APScheduler) 골격 (2026-12-03) — 등록된 작업은 아직 없음
 - **완료 기준:** `uv tool install .` 후 `dpm init` → `dpm serve`로 빈 화면이 뜨고, `doctor`·테스트·`lint-imports` 통과
 
 ## 1. 프로젝트·담당자 관리

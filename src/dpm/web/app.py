@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Protocol
 
@@ -29,16 +31,43 @@ class WebServices(Protocol):
     def settings(self) -> Settings: ...
 
 
+class Lifecycle(Protocol):
+    """서버 시작·종료에 맞춰 함께 켜고 끄는 구성 요소 (예: 스케줄러)."""
+
+    def start(self) -> None: ...
+
+    def stop(self) -> None: ...
+
+
+def _lifespan(
+    components: Sequence[Lifecycle],
+) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        started: list[Lifecycle] = []
+        try:
+            for component in components:
+                component.start()
+                started.append(component)
+            yield
+        finally:
+            for component in reversed(started):
+                component.stop()
+
+    return lifespan
+
+
 def create_templates() -> Jinja2Templates:
     templates = Jinja2Templates(directory=TEMPLATES_DIR)
     templates.env.globals["app_version"] = __version__
     return templates
 
 
-def create_app(services: WebServices) -> FastAPI:
+def create_app(services: WebServices, *, lifecycle: Sequence[Lifecycle] = ()) -> FastAPI:
     app = FastAPI(
         title="DPM",
         version=__version__,
+        lifespan=_lifespan(lifecycle),
         docs_url=None,  # 로컬 앱 — API 문서 화면은 열지 않는다
         redoc_url=None,
         openapi_url=None,

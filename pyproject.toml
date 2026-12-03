@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.14",
+    "apscheduler>=3.10,<4",
     "fastapi>=0.115",
     "jinja2>=3.1",
     "keyring>=25",
@@ -13,6 +14,7 @@ dependencies = [
     "pydantic-settings>=2.6",
     "sqlalchemy>=2.0.36",
     "typer>=0.15",
+    "uvicorn>=0.32",
 ]
 
 [project.scripts]
@@ -53,6 +55,11 @@ python_version = "3.12"
 strict = true
 files = ["src"]
 mypy_path = "src"
+
+# APScheduler 3.x 는 타입 정보가 없다. import 는 adapters/scheduler.py 한 곳에서만 한다.
+[[tool.mypy.overrides]]
+module = ["apscheduler.*"]
+ignore_missing_imports = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
@@ -95,6 +102,22 @@ forbidden_modules = [
     "dpm.cli",
     "dpm.bootstrap",
 ]
+
+[[tool.importlinter.contracts]]
+name = "APScheduler 는 adapters 에서만 (타입 없는 서드파티 경계)"
+type = "forbidden"
+source_modules = [
+    "dpm.core",
+    "dpm.domain",
+    "dpm.ports",
+    "dpm.services",
+    "dpm.web",
+    "dpm.worker",
+    "dpm.cli",
+    "dpm.bootstrap",
+]
+forbidden_modules = ["apscheduler"]
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "domain은 외부 라이브러리·I/O를 쓰지 않음"

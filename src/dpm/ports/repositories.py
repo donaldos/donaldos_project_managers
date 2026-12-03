@@ -29,6 +29,10 @@ class JobRunRepository(Protocol):
         """최근 시작 순."""
         ...
 
+    def running(self) -> list[JobRun]:
+        """아직 끝나지 않은 실행 (오래된 순)."""
+        ...
+
 
 class AuditLogRepository(Protocol):
     def add(self, entry: AuditEntry) -> AuditEntry: ...
