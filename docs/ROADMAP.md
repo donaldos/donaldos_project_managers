@@ -21,7 +21,7 @@
 
 ## 0. 기반 구축
 
-- [ ] 0-1 저장소: git, `pyproject.toml`(uv, src 레이아웃, 진입점 `dpm`), ruff·mypy·pytest·import-linter, pre-commit, `.gitignore`
+- [x] 0-1 저장소: git, `pyproject.toml`(uv, src 레이아웃, 진입점 `dpm`), ruff·mypy·pytest·import-linter, pre-commit, `.gitignore` (2026-12-03)
 - [ ] 0-2 설정: `Settings`(pydantic-settings) — `config.toml` 위치는 `platformdirs` 기본값, `DPM_CONFIG` 환경변수로 변경 가능
 - [ ] 0-3 비밀값: `SecretStore` 포트 + keyring 어댑터 (`dpm secret set imap` 등)
 - [ ] 0-4 DB: SQLAlchemy 2.0 + Alembic, SQLite(WAL), Unit of Work, 마이그레이션 전 자동 스냅샷
