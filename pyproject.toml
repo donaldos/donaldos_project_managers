@@ -5,6 +5,8 @@ description = "개인용 업무 프로젝트 관리 도구 — 프로젝트별 �
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "platformdirs>=4.3",
+    "pydantic-settings>=2.6",
     "typer>=0.15",
 ]
 
@@ -46,7 +48,7 @@ mypy_path = "src"
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["--strict-markers", "-ra"]
+addopts = ["--strict-markers", "-ra", "--import-mode=importlib"]
 markers = [
     "slow: 느린 테스트 (빠른 실행: -m \"not slow\")",
 ]

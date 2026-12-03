@@ -1,0 +1,43 @@
+# DPM 설정 파일 예시
+#
+# 위치: 기본값은 사용자 설정 폴더의 config.toml
+#   Windows  %LOCALAPPDATA%\dpm\config.toml
+#   Linux    ~/.config/dpm/config.toml
+#   macOS    ~/Library/Application Support/dpm/config.toml
+# 다른 위치를 쓰려면 환경변수 DPM_CONFIG 에 파일 경로를 지정한다.
+#
+# 값 하나만 잠깐 바꿀 때는 환경변수 DPM_<섹션>__<키> 를 쓴다 (예: DPM_SERVER__PORT=9000).
+# 비밀번호·API 키·토큰은 이 파일에 적지 않는다 → `dpm secret set ...` (keyring 저장)
+
+[me]
+name = "홍길동"
+emails = ["me@company.com", "me.alias@company.com"]   # 내 회신 감지에 사용 (별칭 포함)
+
+[server]
+port = 8765                  # 서버는 항상 127.0.0.1 에만 바인딩된다
+
+[paths]                      # 비우면 기본값 (사용자 데이터 폴더, 백업은 그 아래 backups/)
+data_dir = ""
+backup_dir = ""
+
+# 메일 계정은 여러 개 둘 수 있다. 이름(name)은 서로 달라야 한다.
+[[mail.accounts]]
+name = "회사"
+kind = "imap"                # imap | gmail
+host = "imap.example.com"
+user = "me@company.com"
+folders = { inbox = "INBOX", sent = "auto" }   # sent = "auto" 면 보낸편지함을 자동으로 찾는다
+interval_min = 10            # 비밀번호는 `dpm secret set mail:회사`
+
+[ai]
+enabled = true
+provider = "anthropic"       # anthropic | claude_cli | none
+model_fast = "claude-haiku-5-5"
+send_body = true             # false 면 제목·메타데이터만 전송
+daily_budget_usd = 1.0
+
+[calendar]
+enabled = false
+
+[notify.slack]
+enabled = false
