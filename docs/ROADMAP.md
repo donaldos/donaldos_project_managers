@@ -28,10 +28,13 @@
 - [x] 0-5 웹 골격: FastAPI 앱 팩토리, Jinja2 + HTMX 레이아웃, Host/Origin 검사, CSRF, `/healthz` (2026-12-03)
 - [x] 0-6 CLI: `dpm init`(설정 마법사), `serve`, `doctor`, `migrate`, `backup`, `restore` (2026-12-03) — 백업 보관 개수 정리는 8-1
 - [x] 0-7 작업 실행 기록: `job_runs` 테이블 + 주기 작업 스케줄러(APScheduler) 골격 (2026-12-03) — 등록된 작업은 아직 없음
-- [ ] 0-8 Windows 실기 확인: Windows 에 uv 설치 → `uv tool install .` → `dpm init` → `dpm doctor` 전 항목 정상(keyring = 자격 증명 관리자) → `dpm serve` 화면 → `dpm secret set/get` 실제 저장
-- **완료 기준:** `uv tool install .` 후 `dpm init` → `dpm serve`로 빈 화면이 뜨고, `doctor`·테스트·`lint-imports` 통과
-  - 점검 (2026-12-03, WSL Ubuntu · Python 3.12/3.14): 격리 폴더에 `uv tool install .` → 저장소 밖에서 `init` → `serve` 화면·정적 파일 200 ✔ · 테스트 212개 ✔ · `lint-imports` 계약 4개 ✔ · mypy·ruff·pre-commit 전체 ✔
-  - 미충족: `doctor` 의 keyring 항목 실패 — WSL 에는 keyring 저장소가 없음(설계상 Windows 대상). 0-8 에서 확인 후 완료 처리
+- [x] 0-8 Windows 실기 확인 (2026-12-03, Windows 11 · Python 3.14): 격리 가상환경 설치 → 한글·공백 경로에서 `init` → `doctor` 6개 항목 정상(keyring = WinVaultKeyring) → `secret set/get/delete` 자격 증명 관리자에 실제 저장·삭제 → `migrate`·`backup` → `serve` 화면 200·Host 400·CSRF 403 → Ctrl+Break 정상 종료 → `restore` → 테스트 218개 통과
+  - Windows 에 uv 가 없어 `uv tool install` 대신 같은 방식(격리 venv + 진입점)으로 확인
+  - 발견·수정: 테스트가 개발자 PC 의 `DPM_*` 환경변수에 영향받음 → 전체 테스트에 격리 적용 / 다른 프로그램이 포트를 쓰면 "dpm 실행 중"으로 오판 → `/healthz` 의 `app` 값으로 dpm 인지 확인
+- [x] **완료 기준:** `uv tool install .` 후 `dpm init` → `dpm serve`로 빈 화면이 뜨고, `doctor`·테스트·`lint-imports` 통과 (2026-12-03)
+  - WSL: 격리 폴더에 `uv tool install .` → 저장소 밖에서 `init` → `serve` 화면 ✔ (doctor 의 keyring 실패는 WSL 에 저장소가 없어서 — 설계상 Windows 대상)
+  - Windows: 0-8 참고, `doctor` 전 항목 정상 ✔
+  - 공통: 테스트 218개(Python 3.12·3.14, Linux·Windows) ✔ · `lint-imports` 계약 4개 ✔ · mypy·ruff·pre-commit 전체 ✔
 
 ## 1. 프로젝트·담당자 관리
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -52,14 +51,6 @@ enabled = false
 [notify.slack]
 enabled = false
 """
-
-
-@pytest.fixture(autouse=True)
-def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """개발자 PC 의 DPM_* 환경변수가 테스트에 섞이지 않게 지운다."""
-    for key in list(os.environ):
-        if key.startswith("DPM_"):
-            monkeypatch.delenv(key)
 
 
 def write_config(tmp_path: Path, text: str, *, name: str = "config.toml") -> Path:

@@ -22,7 +22,7 @@ from dpm.adapters.db.uow import SqlAlchemyUnitOfWorkFactory
 from dpm.adapters.scheduler import APSchedulerAdapter
 from dpm.adapters.secrets.health import KeyringCheck
 from dpm.adapters.secrets.keyring_store import KeyringSecretStore
-from dpm.adapters.system import ConfigCheck, WritableDirCheck, port_in_use
+from dpm.adapters.system import ConfigCheck, WritableDirCheck, probe_port
 from dpm.cli import app
 from dpm.core.clock import SystemClock
 from dpm.core.config import SERVER_HOST, Settings, load_settings, resolve_config_path
@@ -164,19 +164,26 @@ class Container:
         return create_app(self, lifecycle=lifecycle)
 
     def server_running(self) -> bool:
+        """설정 포트에서 dpm 서버가 돌고 있는지 (다른 프로그램이 쓰는 경우는 False)."""
         try:
             port = self.settings().server.port
         except ConfigError:
             return False
-        return port_in_use(SERVER_HOST, port)
+        return probe_port(SERVER_HOST, port) == "dpm"
 
     def serve(self, *, port: int | None, reload: bool) -> None:
         settings = self.settings()  # 설정 문제는 서버를 띄우기 전에 알린다
         port = port or settings.server.port
         if not 1024 <= port <= 65535:
             raise DpmError(f"포트는 1024~65535 사이여야 합니다: {port}")
-        if port_in_use(SERVER_HOST, port):
-            raise DpmError(f"포트 {port} 를 이미 쓰고 있습니다 (dpm 이 이미 실행 중인지 확인)")
+        state = probe_port(SERVER_HOST, port)
+        if state == "dpm":
+            raise DpmError(f"dpm 이 이미 http://{SERVER_HOST}:{port} 에서 실행 중입니다")
+        if state == "other":
+            raise DpmError(
+                f"포트 {port} 를 다른 프로그램이 쓰고 있습니다. "
+                "--port 로 다른 포트를 지정하거나 설정 파일의 [server] port 를 바꾸세요."
+            )
         configure_logging(logging.INFO)
         uvicorn.run(
             WEB_APP_FACTORY,

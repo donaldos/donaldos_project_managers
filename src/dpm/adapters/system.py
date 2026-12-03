@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import http.client
+import json
 import socket
 import tempfile
 from pathlib import Path
+from typing import Literal
 
-from dpm.core.config import load_settings
+from dpm.core.config import APP_NAME, load_settings
 from dpm.core.errors import ConfigError, ConfigNotFoundError
 from dpm.domain.health import CheckResult, CheckStatus
 
@@ -62,3 +65,25 @@ def port_in_use(host: str, port: int, *, timeout: float = 0.3) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.settimeout(timeout)
         return sock.connect_ex((host, port)) == 0
+
+
+PortState = Literal["free", "dpm", "other"]
+
+
+def probe_port(host: str, port: int, *, timeout: float = 0.5) -> PortState:
+    """포트가 비었는지, dpm 이 쓰는지, 다른 프로그램이 쓰는지.
+
+    http.client 는 프록시 환경변수를 쓰지 않으므로 로컬 확인에 안전하다.
+    """
+    if not port_in_use(host, port, timeout=timeout):
+        return "free"
+    conn = http.client.HTTPConnection(host, port, timeout=timeout)
+    try:
+        conn.request("GET", "/healthz", headers={"Host": f"{host}:{port}"})
+        res = conn.getresponse()
+        data = json.loads(res.read(4096)) if res.status == 200 else None
+    except (OSError, http.client.HTTPException, ValueError):
+        return "other"
+    finally:
+        conn.close()
+    return "dpm" if isinstance(data, dict) and data.get("app") == APP_NAME else "other"

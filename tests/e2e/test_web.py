@@ -61,7 +61,7 @@ def test_healthz(client: TestClient) -> None:
     res = client.get("/healthz")
 
     assert res.status_code == 200
-    assert res.json() == {"status": "ok", "version": __version__}
+    assert res.json() == {"app": "dpm", "status": "ok", "version": __version__}
 
 
 def test_대시보드는_기본_레이아웃으로_그려진다(client: TestClient) -> None:

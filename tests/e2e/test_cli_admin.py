@@ -29,6 +29,14 @@ def _memory_keyring() -> Iterator[None]:
 
 
 @pytest.fixture
+def port_state(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """PC 의 실제 포트 사용 여부와 상관없이 테스트한다. state["value"] 를 바꿔 상황을 만든다."""
+    state = {"value": "free"}
+    monkeypatch.setattr("dpm.bootstrap.probe_port", lambda host, port: state["value"])
+    return state
+
+
+@pytest.fixture
 def config_path(tmp_path: Path) -> Path:
     path = tmp_path / "config.toml"
     write_config(path, render_config(InitAnswers(name="홍길동")))
@@ -41,7 +49,7 @@ def settings(tmp_path: Path) -> Settings:
 
 
 @pytest.fixture
-def dpm(config_path: Path, settings: Settings) -> Callable[..., Result]:
+def dpm(config_path: Path, settings: Settings, port_state: dict[str, str]) -> Callable[..., Result]:
     """호출마다 새 Container 로 명령을 실행한다 (실제 프로세스처럼)."""
 
     def run(*args: str, input: str | None = None, **container_kw: Any) -> Result:
@@ -187,17 +195,6 @@ def test_restore_잘못된_파일은_오류(dpm: Callable[..., Result], tmp_path
     assert "오류:" in result.output
 
 
-def test_restore_서버가_실행_중이면_거부(
-    dpm: Callable[..., Result], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(Container, "server_running", lambda self: True)
-
-    result = dpm("restore", str(tmp_path / "any.db"), "--yes")
-
-    assert result.exit_code == EXIT_ERROR
-    assert "서버가 실행 중" in result.output
-
-
 # ---------------------------------------------------------------- serve
 
 
@@ -207,7 +204,6 @@ def uvicorn_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     monkeypatch.setattr(
         "dpm.bootstrap.uvicorn.run", lambda target, **kw: calls.append({"target": target, **kw})
     )
-    monkeypatch.setattr("dpm.bootstrap.port_in_use", lambda host, port: False)
     return calls
 
 
@@ -237,17 +233,45 @@ def test_serve_포트와_reload_옵션(
 
 
 def test_serve_잘못된_포트나_사용_중인_포트는_오류(
-    dpm: Callable[..., Result], uvicorn_calls: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+    dpm: Callable[..., Result], uvicorn_calls: list[dict[str, Any]], port_state: dict[str, str]
 ) -> None:
     bad = dpm("serve", "--port", "80")
-    monkeypatch.setattr("dpm.bootstrap.port_in_use", lambda host, port: True)
-    busy = dpm("serve")
+    port_state["value"] = "dpm"
+    already = dpm("serve")
+    port_state["value"] = "other"
+    taken = dpm("serve")
 
     assert bad.exit_code == EXIT_ERROR
     assert "1024~65535" in bad.output
-    assert busy.exit_code == EXIT_ERROR
-    assert "이미 쓰고 있습니다" in busy.output
+    assert already.exit_code == EXIT_ERROR
+    assert "dpm 이 이미" in already.output
+    assert taken.exit_code == EXIT_ERROR
+    assert "다른 프로그램이 쓰고 있습니다" in taken.output
+    assert "--port" in taken.output
     assert uvicorn_calls == []
+
+
+def test_다른_프로그램이_포트를_써도_restore는_막지_않는다(
+    dpm: Callable[..., Result], port_state: dict[str, str], tmp_path: Path
+) -> None:
+    dpm("backup", "--dest", str(tmp_path / "bk"))
+    port_state["value"] = "other"  # 예: 같은 포트의 다른 로컬 웹앱
+
+    result = dpm("restore", str(tmp_path / "bk" / "dpm-20261203-090000.db"), "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert "복원함" in result.output
+
+
+def test_dpm_서버가_실행_중이면_restore_거부(
+    dpm: Callable[..., Result], port_state: dict[str, str], tmp_path: Path
+) -> None:
+    port_state["value"] = "dpm"
+
+    result = dpm("restore", str(tmp_path / "any.db"), "--yes")
+
+    assert result.exit_code == EXIT_ERROR
+    assert "서버가 실행 중" in result.output
 
 
 def test_serve_설정이_없으면_init_안내(
