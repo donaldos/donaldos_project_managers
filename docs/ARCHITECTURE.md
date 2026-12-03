@@ -47,8 +47,8 @@ src/dpm/
 │                    #   issues, todos, schedules, suggestions, reports, backup
 ├── web/             # app.py(팩토리), routers/, templates/, static/, security.py
 ├── worker/          # scheduler.py, jobs.py (수집·동기화·백업)
-├── cli.py           # Typer 진입점
-└── bootstrap.py     # composition root — 설정을 읽어 어댑터 생성·서비스 조립
+├── cli.py           # Typer 명령 정의 — 서비스는 ctx.obj(AppServices)로 받음
+└── bootstrap.py     # composition root + 콘솔 진입점 `dpm` (ADR 0005)
 ```
 
 **의존 규칙** (import-linter로 강제)

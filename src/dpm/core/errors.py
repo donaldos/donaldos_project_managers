@@ -14,3 +14,15 @@ class ConfigError(DpmError):
 
 class ConfigNotFoundError(ConfigError):
     """설정 파일이 없음 — `dpm init` 으로 만들어야 한다."""
+
+
+class SecretError(DpmError):
+    """비밀값 관련 오류. 메시지에 비밀값 자체를 넣지 않는다."""
+
+
+class InvalidSecretNameError(SecretError):
+    """비밀값 이름 규칙 위반."""
+
+
+class SecretStoreError(SecretError):
+    """비밀값 저장소(keyring 등)를 쓸 수 없음."""

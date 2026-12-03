@@ -5,13 +5,14 @@ description = "개인용 업무 프로젝트 관리 도구 — 프로젝트별 �
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "keyring>=25",
     "platformdirs>=4.3",
     "pydantic-settings>=2.6",
     "typer>=0.15",
 ]
 
 [project.scripts]
-dpm = "dpm.cli:app"
+dpm = "dpm.bootstrap:main"
 
 [dependency-groups]
 dev = [
@@ -38,6 +39,9 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["dpm", "tests"]
+
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
 python_version = "3.12"
@@ -49,6 +53,7 @@ mypy_path = "src"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "-ra", "--import-mode=importlib"]
+pythonpath = ["."]  # tests.fakes 를 import 하기 위해
 markers = [
     "slow: 느린 테스트 (빠른 실행: -m \"not slow\")",
 ]
