@@ -6,11 +6,12 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, String, cast, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from dpm.adapters.db.models import MailAccountRow, MailRow, MailThreadRow
 from dpm.domain.mail import Address, Attachment, MailFolderRole
+from dpm.domain.mail_query import MailFilter, ThreadSummary
 from dpm.domain.mail_store import Mail, MailAccountState, MailDirection, MailThread
 
 
@@ -94,6 +95,62 @@ class SqlMailRepository:
     def count(self) -> int:
         return int(self._s.scalar(select(func.count()).select_from(MailRow)) or 0)
 
+    def find_threads(
+        self, filter: MailFilter, *, since: datetime | None, limit: int
+    ) -> tuple[list[ThreadSummary], bool]:
+        stmt = select(MailThreadRow).order_by(MailThreadRow.last_at.desc(), MailThreadRow.id)
+        if since is not None:
+            stmt = stmt.where(MailThreadRow.last_at >= since)
+        matches = []
+        if filter.query:
+            pattern = _like(filter.query)
+            matches.append(
+                or_(
+                    MailRow.subject.like(pattern, escape="\\"),
+                    MailRow.from_email.like(pattern, escape="\\"),
+                    MailRow.from_name.like(pattern, escape="\\"),
+                    cast(MailRow.to_addrs, String).like(pattern, escape="\\"),
+                    cast(MailRow.cc_addrs, String).like(pattern, escape="\\"),
+                )
+            )
+        if filter.sender:
+            pattern = _like(filter.sender)
+            matches.append(
+                or_(
+                    MailRow.from_email.like(pattern, escape="\\"),
+                    MailRow.from_name.like(pattern, escape="\\"),
+                )
+            )
+        for cond in matches:
+            stmt = stmt.where(
+                exists().where(
+                    MailRow.thread_id == MailThreadRow.id, MailRow.deleted_at.is_(None), cond
+                )
+            )
+        if filter.awaiting:
+            last_direction = (
+                select(MailRow.direction)
+                .where(MailRow.thread_id == MailThreadRow.id, MailRow.deleted_at.is_(None))
+                .order_by(_at().desc(), MailRow.id.desc())
+                .limit(1)
+                .scalar_subquery()
+            )
+            stmt = stmt.where(last_direction == MailDirection.IN.value)
+        rows = list(self._s.scalars(stmt.offset(filter.offset).limit(limit + 1)))
+        has_more = len(rows) > limit
+        threads = [_thread(r) for r in rows[:limit]]
+        by_thread: dict[str, list[Mail]] = {t.id: [] for t in threads}
+        if threads:
+            mail_stmt = (
+                select(MailRow)
+                .where(MailRow.thread_id.in_(list(by_thread)), MailRow.deleted_at.is_(None))
+                .order_by(_at(), MailRow.id)
+            )
+            for row in self._s.scalars(mail_stmt):
+                by_thread[row.thread_id].append(_mail(row))
+        items = [ThreadSummary(t, tuple(by_thread[t.id])) for t in threads if by_thread[t.id]]
+        return items, has_more
+
     # ------------------------------------------------------------ 스레드
 
     def thread_of_messages(self, message_ids: Sequence[str]) -> str | None:
@@ -142,13 +199,7 @@ class SqlMailRepository:
         row = self._s.get(MailThreadRow, thread_id)
         if row is None:
             raise LookupError(f"스레드가 없습니다: {thread_id}")
-        return MailThread(
-            id=row.id,
-            subject_key=row.subject_key,
-            first_at=row.first_at,
-            last_at=row.last_at,
-            mail_count=row.mail_count,
-        )
+        return _thread(row)
 
     def update_thread(self, thread: MailThread) -> None:
         row = self._s.get(MailThreadRow, thread.id)
@@ -158,6 +209,27 @@ class SqlMailRepository:
         row.last_at = thread.last_at
         row.mail_count = thread.mail_count
         self._s.flush()
+
+
+def _at() -> ColumnElement[datetime]:
+    """메일 시각: 메일 날짜, 없으면 수집 시각."""
+    return func.coalesce(MailRow.sent_at, MailRow.fetched_at)
+
+
+def _like(text: str) -> str:
+    """LIKE 패턴 — 사용자가 친 %·_ 는 글자 그대로."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _thread(row: MailThreadRow) -> MailThread:
+    return MailThread(
+        id=row.id,
+        subject_key=row.subject_key,
+        first_at=row.first_at,
+        last_at=row.last_at,
+        mail_count=row.mail_count,
+    )
 
 
 def _addrs_out(addrs: tuple[Address, ...]) -> list[list[str]]:

@@ -39,12 +39,12 @@ src/dpm/
 │                    #           SecretStore, Clock, *Repository, UnitOfWork
 ├── adapters/
 │   ├── db/          # SQLAlchemy 모델·리포지토리·UoW, alembic/
-│   ├── mail/        # eml_dir.py·headers.py(✔ ADR 0009), imap.py, gmail.py(후순위)
+│   ├── mail/        # eml_dir.py·headers.py·attachments.py·body.py(✔ ADR 0009), imap.py, gmail.py(후순위)
 │   ├── llm/         # anthropic_api.py, claude_cli.py, fake.py
 │   ├── calendar/    # google.py
 │   ├── notify/      # slack.py
 │   └── secrets/     # keyring_store.py
-├── services/        # 유스케이스: audit, organizations, projects, contacts, mail_ingest,
+├── services/        # 유스케이스: audit, organizations, projects, contacts, mail_ingest, mail_query,
 │                    #   classification, issues, todos, schedules, suggestions, reports, backup
 ├── web/             # app.py(팩토리), routers/, templates/, static/, security.py
 ├── worker/          # scheduler.py, jobs.py (수집·동기화·백업)

@@ -84,6 +84,15 @@ def local_dt(value: datetime | None) -> str:
     return EMPTY if value is None else value.astimezone().strftime("%Y-%m-%d %H:%M")
 
 
+def file_size(size: int) -> str:
+    """바이트 → '12 KB'·'1.4 MB'."""
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.0f} KB"
+    return f"{size / 1024 / 1024:.1f} MB"
+
+
 def period(start: date | None, end: date | None) -> str:
     if start is None and end is None:
         return EMPTY

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t.subject or "메일" }}{% endblock %}
+
+{% macro addrs(list) -%}
+{% for a in list %}<span class="addr" title="{{ a.email }}">{{ a.name or a.email }}</span>{% if not loop.last %}, {% endif %}{% endfor %}
+{%- endmacro %}
+
+{% block content %}
+<section class="page-head">
+  <p class="muted"><a href="/mails">메일</a></p>
+  <h1>{{ t.subject or "(제목 없음)" }}</h1>
+  <p class="muted">{{ t.mails | length }}통 · {{ t.thread.first_at | local_dt }} ~ {{ t.thread.last_at | local_dt }}
+    {% if t.awaiting_reply %} · <span class="badge badge-wait">응답 대기</span>{% endif %}</p>
+</section>
+
+{% for m in t.mails %}
+<article class="mail-card {{ 'mail-out' if m.direction.value == 'out' else 'mail-in' }}" id="mail-{{ m.id }}">
+  <header class="mail-head">
+    <span class="badge badge-{{ m.direction.value }}">{{ m.direction.label }}</span>
+    <strong>{% if m.sender %}{{ m.sender.name or m.sender.email }}{% else %}(보낸 사람 없음){% endif %}</strong>
+    {% if m.sender and m.sender.name %}<span class="muted small">&lt;{{ m.sender.email }}&gt;</span>{% endif %}
+    <span class="mail-date">{{ m.at | local_dt }}</span>
+  </header>
+  <dl class="mail-meta">
+    {% if m.to %}<dt>받는 사람</dt><dd>{{ addrs(m.to) }}</dd>{% endif %}
+    {% if m.cc %}<dt>참조</dt><dd>{{ addrs(m.cc) }}</dd>{% endif %}
+    {% if m.subject != t.subject %}<dt>제목</dt><dd>{{ m.subject }}</dd>{% endif %}
+    {% set files = m.attachments | rejectattr("inline") | list %}
+    {% if files %}
+    <dt>첨부</dt>
+    <dd><ul class="plain attachments">
+      {% for a in files %}<li>📎 {{ a.filename }} <span class="muted small">{{ a.size | file_size }}</span></li>{% endfor %}
+    </ul></dd>
+    {% endif %}
+  </dl>
+  <div id="body-{{ m.id }}" class="mail-body-slot">
+    {% if loop.last %}
+    <div hx-get="/mails/{{ m.id }}/body" hx-trigger="load" hx-target="#body-{{ m.id }}" hx-swap="innerHTML">
+      <p class="muted">본문 읽는 중…</p>
+    </div>
+    {% endif %}
+  </div>
+  <div class="actions">
+    {% if not loop.last %}
+    <button class="btn btn-small" hx-get="/mails/{{ m.id }}/body" hx-target="#body-{{ m.id }}" hx-swap="innerHTML">본문 보기</button>
+    {% endif %}
+    <a class="btn btn-small" href="/mails/{{ m.id }}/original" download>원문(.eml) 내려받기</a>
+    <span class="muted small" title="{{ m.source_ref }}">{{ m.folder.label }}</span>
+  </div>
+</article>
+{% endfor %}
+{% endblock %}

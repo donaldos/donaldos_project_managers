@@ -1,0 +1,158 @@
+"""메일 화면 e2e — 가짜 eml 폴더를 수집한 뒤 목록·필터·스레드·본문·원문 내려받기."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from dpm.bootstrap import Container
+from dpm.core.config import MailAccount, MailConfig, MeConfig, PathsConfig, Settings
+from tests.fakes.clock import FixedClock
+from tests.fakes.eml import b_word, eml_bytes, eml_with_attachment, write_eml
+
+BASE_URL = "http://127.0.0.1:8790"
+ME = "me@us.example"
+
+
+@pytest.fixture
+def mail_root(tmp_path: Path) -> Path:
+    root = tmp_path / "MailBackup"
+    when = FixedClock().now() - timedelta(hours=1)
+
+    def put(ref: str, data: bytes) -> None:
+        write_eml(root, ref, data, mtime=when)
+
+    # 스레드 1: 고객 질문 → 내 답장 (응답 완료)
+    put("Inbox/q.eml", eml_bytes(message_id="<q@x>", subject=b_word("STT 연동 문의")))
+    put(
+        "Sent/r.eml",
+        eml_bytes(
+            message_id="<r@x>",
+            sender=f"Me <{ME}>",
+            to="Kim <kim@client.example>",
+            subject="Re: " + b_word("STT 연동 문의"),
+            date="Thu, 03 Dec 2026 11:00:00 +0900",
+            extra=b"In-Reply-To: <q@x>",
+        ),
+    )
+    # 스레드 2: 첨부 있는 받은 메일 (응답 대기)
+    put("Inbox/att.eml", eml_with_attachment(f'filename="{b_word("견적서.pdf")}"'))
+    # 스레드 3: 3주 전 메일, 다른 보낸 사람
+    put(
+        "Inbox/old.eml",
+        eml_bytes(
+            message_id="<old@x>",
+            sender=f"{b_word('이대리')} <lee@partner.example>",
+            subject=b_word("지난 회의록"),
+            date="Thu, 12 Nov 2026 10:00:00 +0900",
+        ),
+    )
+    return root
+
+
+@pytest.fixture
+def container(tmp_path: Path, mail_root: Path) -> Iterator[Container]:
+    settings = Settings(
+        me=MeConfig(name="나", emails=[ME]),
+        paths=PathsConfig(data_dir=tmp_path / "data"),
+        mail=MailConfig(accounts=[MailAccount(name="회사", kind="eml_dir", path=mail_root)]),
+    )
+    c = Container(settings=settings, clock=FixedClock())
+    yield c
+    c.close()
+
+
+@pytest.fixture
+def client(container: Container) -> Iterator[TestClient]:
+    with TestClient(container.web_app(), base_url=BASE_URL) as c:
+        yield c
+
+
+def ok(client: TestClient, url: str) -> str:
+    res = client.get(url)
+    assert res.status_code == 200, res.text
+    return res.text
+
+
+def subjects(html: str) -> list[str]:
+    return re.findall(r'<a href="/mails/threads/[\w-]+">([^<]+)</a>', html)
+
+
+def test_가져온_메일이_없으면_안내(client: TestClient) -> None:
+    html = ok(client, "/mails")
+
+    assert "아직 가져온 메일이 없습니다" in html
+    assert 'href="/mails" aria-current="page"' in html  # 메뉴
+
+
+def test_스레드_목록과_필터(container: Container, client: TestClient) -> None:
+    [report] = container.mail_ingest().run()
+    assert (report.new, report.new_threads) == (4, 3)
+
+    html = ok(client, "/mails")
+    assert subjects(html) == ["Re: STT 연동 문의", "프로젝트 회의", "지난 회의록"]
+    assert "모두 4통" in html
+    assert html.count("응답 대기</span>") == 2  # 첨부 메일·지난 회의록 (STT 는 내가 답함)
+    assert "📎" in html
+
+    assert subjects(ok(client, "/mails?awaiting=1")) == ["프로젝트 회의", "지난 회의록"]
+    assert subjects(ok(client, "/mails?days=7")) == ["Re: STT 연동 문의", "프로젝트 회의"]
+    assert subjects(ok(client, "/mails?sender=이대리")) == ["지난 회의록"]
+    assert subjects(ok(client, "/mails?q=kim%40client")) == [
+        "Re: STT 연동 문의",
+        "프로젝트 회의",
+    ]  # 받는 사람 주소로도 찾는다
+    assert subjects(ok(client, "/mails?q=100%25")) == []  # % 는 글자 그대로
+    assert "조건에 맞는 메일이 없습니다" in ok(client, "/mails?q=없는말")
+    assert subjects(ok(client, "/mails?days=abc&page=-1")) == subjects(html)  # 틀린 값은 무시
+
+
+def test_스레드_상세·본문·원문(container: Container, client: TestClient) -> None:
+    container.mail_ingest().run()
+    thread_url = re.findall(r'href="(/mails/threads/[\w-]+)"', ok(client, "/mails"))[0]
+
+    html = ok(client, thread_url)
+    assert "STT 연동 문의" in html and "2통" in html
+    assert "받음" in html and "보냄" in html
+    mail_ids = re.findall(r'id="mail-([\w-]+)"', html)
+    assert len(mail_ids) == 2
+    assert f'hx-get="/mails/{mail_ids[1]}/body" hx-trigger="load"' in html  # 마지막 메일은 바로
+
+    assert "hello" in ok(client, f"/mails/{mail_ids[0]}/body")
+
+    res = client.get(f"/mails/{mail_ids[0]}/original")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("message/rfc822")
+    assert res.headers["content-disposition"].startswith('attachment; filename="q.eml"')
+    assert b"Message-ID: <q@x>" in res.content
+
+
+def test_첨부_목록(container: Container, client: TestClient) -> None:
+    container.mail_ingest().run()
+    url = [u for u in re.findall(r'href="(/mails/threads/[\w-]+)"', ok(client, "/mails"))][1]
+
+    html = ok(client, url)
+
+    assert "견적서.pdf" in html and "logo.png" not in html  # 본문 그림은 목록에서 뺀다
+
+
+def test_원문이_사라지면_본문_자리에_알림(
+    container: Container, client: TestClient, mail_root: Path
+) -> None:
+    container.mail_ingest().run()
+    url = re.findall(r'href="(/mails/threads/[\w-]+)"', ok(client, "/mails"))[0]
+    first_id = re.findall(r'id="mail-([\w-]+)"', ok(client, url))[0]
+    (mail_root / "Inbox" / "q.eml").unlink()
+
+    assert "원문 파일이 없습니다" in ok(client, f"/mails/{first_id}/body")
+    assert client.get(f"/mails/{first_id}/original").status_code == 404
+
+
+def test_없는_스레드는_404(client: TestClient) -> None:
+    assert client.get("/mails/threads/nope").status_code == 404
+    assert client.get("/mails/nope/body").status_code == 404

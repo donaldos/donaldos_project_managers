@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}메일{% endblock %}
+
+{% block content %}
+<section class="page-head row">
+  <div>
+    <h1>메일</h1>
+    <p class="muted">스레드(대화) 단위 · 최근 메일이 온 것부터{% if total is not none %} · 모두 {{ total }}통{% endif %}</p>
+  </div>
+</section>
+
+<form method="get" action="/mails" class="filter mail-filter" role="search">
+  <label class="visually-hidden" for="mail-q">검색</label>
+  <input type="search" id="mail-q" name="q" value="{{ flt.query }}" maxlength="100"
+         placeholder="제목·보낸 사람·받는 사람">
+  <label class="visually-hidden" for="mail-sender">보낸 사람</label>
+  <input type="search" id="mail-sender" name="sender" value="{{ flt.sender }}" maxlength="100"
+         placeholder="보낸 사람 (이름·주소)">
+  <label for="mail-days">기간</label>
+  <select id="mail-days" name="days">
+    <option value="">전체</option>
+    {% for d, label in periods.items() %}
+    <option value="{{ d }}" {% if flt.days == d %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <label class="check"><input type="checkbox" name="awaiting" value="1" {% if flt.awaiting %}checked{% endif %}> 응답 대기만</label>
+  <button type="submit" class="btn">적용</button>
+  {% if flt.active %}<a class="btn" href="/mails">초기화</a>{% endif %}
+</form>
+<p class="hint">응답 대기 = 스레드의 마지막 메일이 받은 메일(내가 아직 답하지 않음). 프로젝트별·미분류 보기는 분류(2-4) 뒤에 생깁니다.</p>
+
+{% if result.items %}
+<table class="table mail-table">
+  <thead>
+    <tr><th>제목</th><th>참여자</th><th class="nowrap">통</th><th class="nowrap">마지막</th></tr>
+  </thead>
+  <tbody>
+  {% for t in result.items %}
+    <tr>
+      <td>
+        {% if t.awaiting_reply %}<span class="badge badge-wait">응답 대기</span>{% endif %}
+        <a href="/mails/threads/{{ t.thread.id }}">{{ t.subject or "(제목 없음)" }}</a>
+        {% if t.has_attachments %}<span class="clip" title="첨부 있음" aria-label="첨부 있음">📎</span>{% endif %}
+      </td>
+      <td class="muted-cell">{{ t.participants | join(", ") }}</td>
+      <td class="nowrap">{{ t.mails | length }}</td>
+      <td class="nowrap">{{ t.last.at | local_dt }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<nav class="pager" aria-label="페이지">
+  {% if prev_url %}<a class="btn" href="{{ prev_url }}">← 이전</a>{% endif %}
+  <span class="muted">{{ flt.page }} 페이지</span>
+  {% if next_url %}<a class="btn" href="{{ next_url }}">다음 →</a>{% endif %}
+</nav>
+{% elif flt.active %}
+<section class="empty">
+  <h2>조건에 맞는 메일이 없습니다</h2>
+  <p class="muted"><a href="/mails">조건 지우기</a></p>
+</section>
+{% else %}
+<section class="empty">
+  <h2>아직 가져온 메일이 없습니다</h2>
+  <p class="muted">설정 파일에 메일 계정(<code>kind = "eml_dir"</code>)이 있으면 서버가 주기적으로 가져옵니다.
+    바로 가져오려면 <code>dpm mail fetch</code>.</p>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,113 @@
+"""메일 목록 조회 조건과 결과 (2-8).
+
+- 목록은 스레드 단위. 최근 메일이 온 스레드부터.
+- '응답 대기': 스레드의 마지막 메일이 받은 메일(내가 아직 답하지 않음).
+- 프로젝트별·미분류 필터는 분류(2-4) 뒤에 붙는다.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from dpm.domain.mail_store import Mail, MailDirection, MailThread
+
+PAGE_SIZE = 50
+QUERY_MAX = 100
+PERIODS: dict[int, str] = {7: "1주", 30: "1개월", 90: "3개월", 365: "1년"}  # 0 = 전체
+
+
+@dataclass(frozen=True, slots=True)
+class MailFilter:
+    query: str = ""  # 제목·보낸 사람·받는 사람(주소·이름)에 들어 있는 글자
+    sender: str = ""  # 보낸 사람 주소·이름에 들어 있는 글자
+    days: int = 0  # 마지막 메일이 최근 며칠 안 (0 = 전체)
+    awaiting: bool = False  # 응답 대기만
+    page: int = 1
+
+    @classmethod
+    def of(
+        cls,
+        *,
+        query: str = "",
+        sender: str = "",
+        days: str = "",
+        awaiting: str = "",
+        page: str = "",
+    ) -> MailFilter:
+        """화면 주소의 값(문자열) → 조건. 모르는 값은 기본값으로 (오류를 내지 않음)."""
+        period = int(days) if days.isdigit() and int(days) in PERIODS else 0
+        number = int(page) if page.isdigit() and int(page) > 0 else 1
+        return cls(
+            query=query.strip()[:QUERY_MAX],
+            sender=sender.strip()[:QUERY_MAX],
+            days=period,
+            awaiting=awaiting in ("1", "true", "on"),
+            page=number,
+        )
+
+    @property
+    def offset(self) -> int:
+        return (self.page - 1) * PAGE_SIZE
+
+    @property
+    def active(self) -> bool:
+        return bool(self.query or self.sender or self.days or self.awaiting)
+
+
+@dataclass(frozen=True, slots=True)
+class ThreadSummary:
+    """목록 한 줄: 스레드와 그 안의 메일들(오래된 것부터)."""
+
+    thread: MailThread
+    mails: tuple[Mail, ...]
+
+    @property
+    def last(self) -> Mail:
+        return self.mails[-1]
+
+    @property
+    def subject(self) -> str:
+        return self.last.subject or self.mails[0].subject
+
+    @property
+    def awaiting_reply(self) -> bool:
+        return self.last.direction is MailDirection.IN
+
+    @property
+    def has_attachments(self) -> bool:
+        return any(not a.inline for m in self.mails for a in m.attachments)
+
+    @property
+    def participants(self) -> tuple[str, ...]:
+        """보낸 사람들(나 = '나'), 처음 나온 순서."""
+        seen: dict[str, None] = {}
+        for m in self.mails:
+            if m.direction is MailDirection.OUT:
+                label = "나"
+            elif m.sender is not None:
+                label = m.sender.name or m.sender.email
+            else:
+                label = "(알 수 없음)"
+            seen.setdefault(label, None)
+        return tuple(seen)
+
+
+@dataclass(frozen=True, slots=True)
+class ThreadPage:
+    items: tuple[ThreadSummary, ...]
+    filter: MailFilter
+    has_more: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MailBody:
+    """원문에서 그때그때 읽은 본문 (DB 에 저장하지 않는다). HTML 메일은 글자만."""
+
+    text: str
+    truncated: bool = False
+    from_html: bool = False
+
+
+def since(now: datetime, days: int) -> datetime | None:
+    return None if days <= 0 else now - timedelta(days=days)

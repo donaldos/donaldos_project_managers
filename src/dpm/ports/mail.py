@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Protocol
 
 from dpm.domain.mail import FetchBatch, SourceProbe
+from dpm.domain.mail_query import MailBody
 
 
 class MailSource(Protocol):
@@ -28,6 +29,14 @@ class MailSource(Protocol):
         돌려준 `FetchBatch.cursor` 를 저장해 두었다가 다음에 넘긴다.
         소스 전체를 읽을 수 없으면 `MailSourceError`, 메일 하나의 문제는 `skipped` 로 보고한다.
         """
+        ...
+
+    def original(self, ref: str) -> bytes:
+        """원문 그대로 (eml). 없거나 소스 밖을 가리키면 `MailSourceError`."""
+        ...
+
+    def body(self, ref: str) -> MailBody:
+        """원문에서 본문 글자를 읽는다 (저장하지 않음). HTML 메일은 태그를 뺀 글자."""
         ...
 
     def probe(self, *, now: datetime, recent_days: int) -> SourceProbe:

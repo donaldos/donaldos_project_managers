@@ -41,6 +41,7 @@ from dpm.services.contacts import ContactService
 from dpm.services.doctor import DoctorService, MailSourceCheck, SecretsCheck, SkippedCheck
 from dpm.services.jobs import JobRecorder
 from dpm.services.mail_ingest import AccountSource, MailIngestService
+from dpm.services.mail_query import MailQueryService
 from dpm.services.maintenance import MaintenanceService
 from dpm.services.members import ProjectMemberService
 from dpm.services.organizations import OrganizationService
@@ -215,6 +216,9 @@ class Container:
             plans,
             my_addresses=lambda: self.profile().get().emails,
         )
+
+    def mail_query(self) -> MailQueryService:
+        return MailQueryService(self.uow_factory(), self.clock(), self.mail_sources())
 
     def mail_sources(self) -> list[MailSource]:
         """설정의 메일 계정 중 수집할 수 있는 것 (지금은 eml_dir 만 — ADR 0009)."""

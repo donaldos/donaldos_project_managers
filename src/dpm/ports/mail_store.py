@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
+from dpm.domain.mail_query import MailFilter, ThreadSummary
 from dpm.domain.mail_store import Mail, MailAccountState, MailThread
 
 
@@ -33,6 +34,12 @@ class MailRepository(Protocol):
         ...
 
     def count(self) -> int: ...
+
+    def find_threads(
+        self, filter: MailFilter, *, since: datetime | None, limit: int
+    ) -> tuple[list[ThreadSummary], bool]:
+        """조건에 맞는 스레드(최근 것부터)와 더 있는지. since = 마지막 메일이 이 시각 이후."""
+        ...
 
     # ------------------------------------------------------------ 스레드
     def thread_of_messages(self, message_ids: Sequence[str]) -> str | None:

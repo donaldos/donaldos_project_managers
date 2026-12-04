@@ -17,6 +17,7 @@ from pathlib import Path
 
 from dpm.adapters.mail import headers
 from dpm.adapters.mail.attachments import read_attachments
+from dpm.adapters.mail.body import extract_body
 from dpm.core.errors import MailSourceError
 from dpm.domain.mail import (
     FetchBatch,
@@ -26,6 +27,7 @@ from dpm.domain.mail import (
     Skipped,
     SourceProbe,
 )
+from dpm.domain.mail_query import MailBody
 
 log = logging.getLogger(__name__)
 
@@ -128,6 +130,32 @@ class EmlDirSource:
             log.warning("eml 건너뜀", extra={"account": self._name, "count": len(skipped)})
         next_cursor = _encode_cursor(last) if last != _START else cursor
         return FetchBatch(tuple(mails), next_cursor, more=more, skipped=tuple(skipped))
+
+    # ------------------------------------------------------------ 원문
+
+    def original(self, ref: str) -> bytes:
+        path = self._resolve(ref)
+        try:
+            return path.read_bytes()
+        except OSError as exc:
+            raise MailSourceError(f"원문을 읽을 수 없습니다: {ref} ({exc.strerror})") from exc
+
+    def body(self, ref: str) -> MailBody:
+        data = self.original(ref)
+        try:
+            return extract_body(data)
+        except Exception as exc:  # 구조가 깨진 메일 — 화면에는 알림만
+            raise MailSourceError(f"본문을 읽을 수 없습니다: {ref}") from exc
+
+    def _resolve(self, ref: str) -> Path:
+        """상대 경로 → 실제 파일. 루트 밖(.. 등)이나 eml 이 아닌 것은 거부한다."""
+        root = self._root.resolve()
+        path = (root / ref).resolve()
+        if not path.is_relative_to(root) or path.suffix.lower() != EML_SUFFIX:
+            raise MailSourceError(f"메일 폴더 밖의 경로입니다: {ref}")
+        if not path.is_file():
+            raise MailSourceError(f"원문 파일이 없습니다 (옮겨졌거나 지워짐): {ref}")
+        return path
 
     # ------------------------------------------------------------ 점검
 

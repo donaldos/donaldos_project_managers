@@ -21,6 +21,7 @@ from dpm.core.config import Settings
 from dpm.core.errors import NotFoundError
 from dpm.services.audit import AuditService
 from dpm.services.contacts import ContactService
+from dpm.services.mail_query import MailQueryService
 from dpm.services.members import ProjectMemberService
 from dpm.services.organizations import OrganizationService
 from dpm.services.profile import ProfileService
@@ -33,6 +34,7 @@ from dpm.web.routers import (
     contacts,
     health,
     history,
+    mails,
     members,
     organizations,
     pages,
@@ -68,6 +70,8 @@ class WebServices(Protocol):
     def profile(self) -> ProfileService: ...
 
     def audit(self) -> AuditService: ...
+
+    def mail_query(self) -> MailQueryService: ...
 
 
 class Lifecycle(Protocol):
@@ -107,6 +111,7 @@ def create_templates() -> Jinja2Templates:
         period=present.period,
     )
     templates.env.filters["local_dt"] = present.local_dt
+    templates.env.filters["file_size"] = present.file_size
     return templates
 
 
@@ -142,5 +147,6 @@ def create_app(services: WebServices, *, lifecycle: Sequence[Lifecycle] = ()) ->
     app.include_router(history.router)
     app.include_router(profile.router)
     app.include_router(transfer.router)
+    app.include_router(mails.router)
     app.add_exception_handler(NotFoundError, _not_found)
     return app
