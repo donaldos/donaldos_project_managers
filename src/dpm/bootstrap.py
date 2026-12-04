@@ -14,6 +14,7 @@ import uvicorn
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
+from dpm import __version__
 from dpm.adapters.db.admin import SqliteDatabaseAdmin
 from dpm.adapters.db.engine import create_sqlite_engine
 from dpm.adapters.db.health import DatabaseCheck
@@ -44,6 +45,7 @@ from dpm.services.profile import ProfileService
 from dpm.services.projects import ProjectService
 from dpm.services.secrets import SecretService
 from dpm.services.traits import ProjectTraitService
+from dpm.services.transfer import TransferService
 from dpm.web.app import Lifecycle, create_app
 from dpm.worker.jobs import default_jobs
 from dpm.worker.scheduler import JobScheduler
@@ -148,6 +150,9 @@ class Container:
 
     def traits(self) -> ProjectTraitService:
         return ProjectTraitService(self.uow_factory(), self.clock())
+
+    def transfer(self) -> TransferService:
+        return TransferService(self.uow_factory(), self.clock(), app_version=__version__)
 
     def profile(self) -> ProfileService:
         me = self.settings().me  # 저장 전 초기값 (ADR 0006)

@@ -11,6 +11,7 @@ from dpm.core.errors import DpmError
 from dpm.services.doctor import DoctorService
 from dpm.services.maintenance import MaintenanceService
 from dpm.services.secrets import SecretService
+from dpm.services.transfer import TransferService
 
 EXIT_NOT_FOUND = 1
 EXIT_ERROR = 2
@@ -24,6 +25,8 @@ class AppServices(Protocol):
     def doctor(self) -> DoctorService: ...
 
     def maintenance(self) -> MaintenanceService: ...
+
+    def transfer(self) -> TransferService: ...
 
     def server_running(self) -> bool: ...
 

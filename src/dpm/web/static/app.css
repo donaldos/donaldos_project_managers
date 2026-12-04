@@ -144,6 +144,14 @@ h2 { font-size: 1.1rem; margin: 2rem 0 .75rem; }
 .alert { padding: .7rem 1rem; border-radius: var(--radius); margin: 0 0 1rem; border: 1px solid var(--line); background: var(--surface); }
 .alert-error { border-color: var(--danger); color: var(--danger); }
 .alert-info { border-color: var(--accent); }
+.alert-success { border-color: var(--accent); background: var(--accent-soft); }
+.alert ul { margin: .4rem 0 0; padding-left: 1.2rem; }
+.badge-created { background: var(--accent-soft); color: var(--accent); }
+.badge-existing { color: var(--muted); }
+.link-list { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.link-list .btn { min-width: 9rem; text-align: center; margin-right: .5rem; }
+.import-lines { margin: .5rem 0; padding-left: 1rem; list-style: none; display: grid; gap: .25rem; }
+details summary { cursor: pointer; color: var(--muted); margin: .5rem 0; }
 
 /* HTMX 요청 중 표시 (htmx 기본 인디케이터 스타일 대신 — CSP) */
 .htmx-indicator { opacity: 0; transition: opacity 200ms ease-in; }

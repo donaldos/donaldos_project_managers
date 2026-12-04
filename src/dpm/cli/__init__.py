@@ -4,7 +4,7 @@
 실제 조립은 `dpm.bootstrap.main` 이 한다 (ADR 0005).
 """
 
-from dpm.cli import admin, secret, setup  # noqa: F401  — 명령 등록
+from dpm.cli import admin, secret, setup, transfer  # noqa: F401  — 명령 등록
 from dpm.cli._common import EXIT_ERROR, EXIT_NOT_FOUND, AppServices, app
 
 __all__ = ["EXIT_ERROR", "EXIT_NOT_FOUND", "AppServices", "app"]

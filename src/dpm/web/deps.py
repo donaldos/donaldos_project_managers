@@ -1,7 +1,8 @@
 """라우터 공용 도우미 — 서비스·템플릿 꺼내기, 폼 읽기, HTMX 응답.
 
 폼은 HTMX 가 `application/x-www-form-urlencoded` 로 보낸다. 표준 라이브러리로 직접 읽어
-python-multipart 의존성을 들이지 않는다 (파일 업로드가 필요해지면 그때 ADR 로 결정).
+python-multipart 의존성을 들이지 않는다. 파일 가져오기는 브라우저가 파일을 글자로 읽어
+폼 값으로 보낸다 (`static/transfer.js`, ADR 0007).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
     from dpm.web.app import WebServices
 
 MAX_FORM_BYTES = 64 * 1024
+MAX_FILE_FORM_BYTES = 32 * 1024 * 1024
 MAX_FORM_FIELDS = 100
 FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
 
@@ -39,12 +41,23 @@ def render(
 
 
 async def _form_data(request: Request) -> dict[str, str]:
+    return await _read_form(request, MAX_FORM_BYTES)
+
+
+async def _file_form_data(request: Request) -> dict[str, str]:
+    return await _read_form(request, MAX_FILE_FORM_BYTES)
+
+
+async def _read_form(request: Request, max_bytes: int) -> dict[str, str]:
     """폼 본문 → {이름: 값}. 같은 이름이 여러 번 오면 마지막 값."""
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type != FORM_CONTENT_TYPE:
         return {}
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > max_bytes:
+        raise HTTPException(status_code=413, detail="입력 내용이 너무 깁니다")
     body = await request.body()
-    if len(body) > MAX_FORM_BYTES:
+    if len(body) > max_bytes:
         raise HTTPException(status_code=413, detail="입력 내용이 너무 깁니다")
     try:
         pairs = parse_qsl(
@@ -59,6 +72,8 @@ async def _form_data(request: Request) -> dict[str, str]:
 
 
 FormData = Annotated[dict[str, str], Depends(_form_data)]
+# 파일 내용을 글자로 담아 보내는 폼 (가져오기). URL 인코딩으로 한글은 약 3배로 늘어난다
+FileFormData = Annotated[dict[str, str], Depends(_file_form_data)]
 
 
 def hx_redirect(url: str) -> Response:

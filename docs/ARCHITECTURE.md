@@ -48,7 +48,7 @@ src/dpm/
 │                    #   classification, issues, todos, schedules, suggestions, reports, backup
 ├── web/             # app.py(팩토리), routers/, templates/, static/, security.py
 ├── worker/          # scheduler.py, jobs.py (수집·동기화·백업)
-├── cli/             # Typer 명령 (secret, init, serve, doctor, migrate, backup, restore)
+├── cli/             # Typer 명령 (secret, init, serve, doctor, migrate, backup, restore, export, import)
 │                    #   서비스는 ctx.obj(AppServices)로 받음
 └── bootstrap.py     # composition root + 콘솔 진입점 `dpm` (ADR 0005)
 ```

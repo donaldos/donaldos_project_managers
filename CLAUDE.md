@@ -3,7 +3,7 @@
 개인용 업무 프로젝트 관리 도구. 프로젝트별로 **메일·이슈·Todo·일정**을 모아 한 화면에서 관리한다.
 1인 로컬 사용이 기본이며, `pip`/`uv tool`로 설치하고 **설정 파일 하나(`config.toml`)** 만 바꾸면 다른 사람도 쓸 수 있어야 한다.
 
-- 현재 단계: **0단계(기반 구축)** — 진행 상황은 `docs/ROADMAP.md`
+- 현재 단계: **1단계 완료(2026-12-04), 다음은 2단계(메일 수집·분류)** — 진행 상황은 `docs/ROADMAP.md`
 - 구조와 데이터 모델: `docs/ARCHITECTURE.md` · 결정 기록: `docs/adr/`
 - 기존 시스템 `D:\Dev\workspace_dashboard`는 **별개 시스템**이다. 동작·설계 아이디어를 참고만 한다 — `docs/LEGACY_REFERENCE.md` (ADR 0004)
 
@@ -14,6 +14,7 @@ uv sync --all-extras              # 의존성 설치
 uv run dpm init                   # 설정 파일 생성 마법사 (최초 1회)
 uv run dpm serve --reload         # 개발 서버 http://127.0.0.1:8765
 uv run dpm doctor                 # 설정·DB·비밀값·외부 연결 점검
+uv run dpm export ; uv run dpm import <파일>   # 프로젝트·담당자 내보내기·가져오기 (ADR 0007)
 uv run pytest                     # 전체 테스트 (빠른 것만: -m "not slow")
 uv run ruff check --fix ; uv run ruff format
 uv run mypy src
