@@ -11,13 +11,20 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Protocol
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from dpm import __version__
 from dpm.core.config import Settings
-from dpm.web.routers import health, pages
+from dpm.core.errors import NotFoundError
+from dpm.services.audit import AuditService
+from dpm.services.organizations import OrganizationService
+from dpm.services.projects import ProjectService
+from dpm.web import present
+from dpm.web.deps import render
+from dpm.web.routers import health, history, organizations, pages, projects
 from dpm.web.security import CsrfMiddleware, LocalHostGuard, SecurityHeadersMiddleware
 
 WEB_DIR = Path(__file__).resolve().parent
@@ -29,6 +36,12 @@ class WebServices(Protocol):
     """웹 계층이 쓰는 서비스 모음."""
 
     def settings(self) -> Settings: ...
+
+    def projects(self) -> ProjectService: ...
+
+    def organizations(self) -> OrganizationService: ...
+
+    def audit(self) -> AuditService: ...
 
 
 class Lifecycle(Protocol):
@@ -60,7 +73,19 @@ def _lifespan(
 def create_templates() -> Jinja2Templates:
     templates = Jinja2Templates(directory=TEMPLATES_DIR)
     templates.env.globals["app_version"] = __version__
+    templates.env.globals.update(
+        changes=present.changes,
+        action_label=present.action_label,
+        entity_label=present.entity_label,
+        entity_url=present.entity_url,
+        period=present.period,
+    )
+    templates.env.filters["local_dt"] = present.local_dt
     return templates
+
+
+async def _not_found(request: Request, exc: Exception) -> HTMLResponse:
+    return render(request, "error.html", {"message": str(exc)}, status=404)
 
 
 def create_app(services: WebServices, *, lifecycle: Sequence[Lifecycle] = ()) -> FastAPI:
@@ -83,4 +108,8 @@ def create_app(services: WebServices, *, lifecycle: Sequence[Lifecycle] = ()) ->
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(health.router)
     app.include_router(pages.router)
+    app.include_router(projects.router)
+    app.include_router(organizations.router)
+    app.include_router(history.router)
+    app.add_exception_handler(NotFoundError, _not_found)
     return app

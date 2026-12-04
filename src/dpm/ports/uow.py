@@ -11,7 +11,13 @@ from collections.abc import Callable
 from types import TracebackType
 from typing import Protocol, Self
 
-from dpm.ports.repositories import AppMetaRepository, AuditLogRepository, JobRunRepository
+from dpm.ports.repositories import (
+    AppMetaRepository,
+    AuditLogRepository,
+    JobRunRepository,
+    OrganizationRepository,
+    ProjectRepository,
+)
 
 
 class UnitOfWork(Protocol):
@@ -23,6 +29,12 @@ class UnitOfWork(Protocol):
 
     @property
     def audit(self) -> AuditLogRepository: ...
+
+    @property
+    def organizations(self) -> OrganizationRepository: ...
+
+    @property
+    def projects(self) -> ProjectRepository: ...
 
     def __enter__(self) -> Self: ...
 

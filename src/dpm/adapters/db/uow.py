@@ -13,6 +13,8 @@ from dpm.adapters.db.repositories import (
     SqlAppMetaRepository,
     SqlAuditLogRepository,
     SqlJobRunRepository,
+    SqlOrganizationRepository,
+    SqlProjectRepository,
 )
 from dpm.core.errors import DatabaseError
 
@@ -23,6 +25,8 @@ class SqlAlchemyUnitOfWork:
     meta: SqlAppMetaRepository
     job_runs: SqlJobRunRepository
     audit: SqlAuditLogRepository
+    organizations: SqlOrganizationRepository
+    projects: SqlProjectRepository
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
@@ -36,6 +40,8 @@ class SqlAlchemyUnitOfWork:
         self.meta = SqlAppMetaRepository(session)
         self.job_runs = SqlJobRunRepository(session)
         self.audit = SqlAuditLogRepository(session)
+        self.organizations = SqlOrganizationRepository(session)
+        self.projects = SqlProjectRepository(session)
         return self
 
     def __exit__(

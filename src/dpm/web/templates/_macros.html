@@ -1,0 +1,51 @@
+{# 공용 매크로 #}
+
+{% macro field_error(errors, name) -%}
+  {% if errors.get(name) %}<p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro invalid(errors, name) -%}
+  {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
+{%- endmacro %}
+
+{% macro badge(value) -%}
+  <span class="badge badge-{{ value.value }}">{{ value.label }}</span>
+{%- endmacro %}
+
+{% macro tabs(base, view) -%}
+<nav class="tabs" aria-label="보기">
+  <a href="{{ base }}" {% if view == "active" %}aria-current="page"{% endif %}>사용 중</a>
+  <a href="{{ base }}?view=archived" {% if view == "archived" %}aria-current="page"{% endif %}>보관됨</a>
+</nav>
+{%- endmacro %}
+
+{# 변경 이력 표. entries: AuditEntry 목록, org_names: 고객사 표시용 #}
+{% macro history_table(entries, org_names) -%}
+{% if entries %}
+<table class="table history">
+  <thead><tr><th>시각</th><th>동작</th><th>변경 내용</th></tr></thead>
+  <tbody>
+  {% for e in entries %}
+    <tr>
+      <td class="nowrap">{{ e.at | local_dt }}</td>
+      <td>{{ action_label(e.action) }}</td>
+      <td>{{ change_list(e, org_names) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">변경 이력이 없습니다.</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro change_list(entry, org_names) -%}
+{% set items = changes(entry, org_names) %}
+{% if items %}
+<ul class="changes">
+  {% for c in items %}
+  <li><span class="change-field">{{ c.field }}</span> {{ c.old }} → {{ c.new }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{%- endmacro %}

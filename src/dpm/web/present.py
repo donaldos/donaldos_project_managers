@@ -1,0 +1,121 @@
+"""화면 표시용 변환 — 날짜 형식, 이력 diff 를 사람이 읽는 문장으로.
+
+업무 규칙은 없다. 값을 어떻게 보여 줄지만 정한다.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Any
+
+from dpm.domain.audit import AuditAction, AuditEntry
+from dpm.domain.organizations import OrgKind
+from dpm.domain.projects import Priority, ProjectStatus
+
+EMPTY = "—"
+LONG_TEXT = 80
+
+ENTITY_LABELS = {"project": "프로젝트", "organization": "조직"}
+ENTITY_URLS = {"project": "/projects/{id}", "organization": "/organizations/{id}"}
+
+FIELD_LABELS: dict[str, dict[str, str]] = {
+    "project": {
+        "code": "코드",
+        "name": "이름",
+        "org_id": "고객사",
+        "type": "유형",
+        "status": "상태",
+        "priority": "중요도",
+        "start_date": "시작일",
+        "end_date": "종료일",
+        "description": "설명",
+        "archived_at": "보관",
+    },
+    "organization": {
+        "name": "이름",
+        "kind": "구분",
+        "domains": "메일 도메인",
+        "note": "메모",
+        "archived_at": "보관",
+    },
+}
+
+_ENUMS: dict[str, type[ProjectStatus] | type[Priority] | type[OrgKind]] = {
+    "status": ProjectStatus,
+    "priority": Priority,
+    "kind": OrgKind,
+}
+
+
+def local_dt(value: datetime | None) -> str:
+    """UTC 시각 → 이 PC 의 현지 시각 문자열."""
+    return EMPTY if value is None else value.astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+def period(start: date | None, end: date | None) -> str:
+    if start is None and end is None:
+        return EMPTY
+    return f"{start.isoformat() if start else ''} ~ {end.isoformat() if end else ''}".strip()
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    field: str
+    old: str
+    new: str
+
+
+def changes(entry: AuditEntry, org_names: Mapping[str, str] | None = None) -> list[Change]:
+    """diff → [Change]. 생성·삭제는 값이 있는 필드만, 보관·복원은 보여 줄 필요 없음."""
+    if entry.action in (AuditAction.ARCHIVED, AuditAction.RESTORED):
+        return []
+    labels = FIELD_LABELS.get(entry.entity, {})
+    names = org_names or {}
+    result = []
+    for name, pair in entry.diff.items():
+        if name == "archived_at":
+            continue
+        old, new = pair
+        result.append(
+            Change(
+                field=labels.get(name, name),
+                old=_value(name, old, names),
+                new=_value(name, new, names),
+            )
+        )
+    return result
+
+
+def action_label(action: str) -> str:
+    try:
+        return AuditAction(action).label
+    except ValueError:
+        return action
+
+
+def entity_label(entity: str) -> str:
+    return ENTITY_LABELS.get(entity, entity)
+
+
+def entity_url(entity: str, entity_id: str) -> str | None:
+    pattern = ENTITY_URLS.get(entity)
+    return None if pattern is None else pattern.format(id=entity_id)
+
+
+def _value(name: str, value: Any, org_names: Mapping[str, str]) -> str:
+    if value is None or value == "" or value == []:
+        return EMPTY
+    if name == "org_id":
+        return org_names.get(str(value), "(삭제된 조직)")
+    enum = _ENUMS.get(name)
+    if enum is not None:
+        try:
+            return enum(value).label
+        except ValueError:
+            return str(value)
+    if isinstance(value, list):
+        return ", ".join(str(v) for v in value)
+    text = str(value)
+    return text if len(text) <= LONG_TEXT else text[:LONG_TEXT] + "…"

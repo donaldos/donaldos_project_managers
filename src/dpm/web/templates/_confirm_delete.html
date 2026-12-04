@@ -1,0 +1,15 @@
+{# 완전 삭제 확인 폼 — 이름(또는 코드)을 직접 입력해야 삭제된다. 검증 실패 시 이 조각만 다시 그린다. #}
+<form class="form danger-zone" hx-post="{{ action }}" hx-swap="outerHTML">
+  <p>
+    <strong>{{ subject }}</strong> 을(를) 완전히 삭제합니다. 되돌릴 수 없습니다.
+    변경 이력은 남습니다.
+  </p>
+  <label for="confirm">확인을 위해 {{ expected_label }} <code>{{ expected }}</code> 을(를) 입력하세요</label>
+  <input id="confirm" name="confirm" autocomplete="off" required
+         {% if error %}aria-invalid="true" aria-describedby="confirm-error"{% endif %}>
+  {% if error %}<p class="field-error" id="confirm-error">{{ error }}</p>{% endif %}
+  <div class="actions">
+    <button type="submit" class="btn btn-danger">완전 삭제</button>
+    <a class="btn" href="{{ cancel_url }}">취소</a>
+  </div>
+</form>

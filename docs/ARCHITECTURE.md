@@ -29,8 +29,9 @@
 ```
 src/dpm/
 ├── core/            # config(Settings), errors, logging, clock, ids
-├── domain/          # 엔티티(dataclass) + 순수 로직
-│   ├── projects.py      contacts.py      mail.py       issues.py
+├── domain/          # 엔티티(dataclass) + 순수 로직, 검증 예외(errors.py)
+│   ├── audit.py         # 변경 이력 공통 규칙 (Auditable, field_diff)
+│   ├── organizations.py projects.py      contacts.py   mail.py   issues.py
 │   ├── todos.py         schedules.py     suggestions.py
 │   ├── classification/  # 규칙 점수 분류기, 스레드 전파
 │   └── threading.py     # 메일 스레드 묶기
@@ -43,8 +44,8 @@ src/dpm/
 │   ├── calendar/    # google.py
 │   ├── notify/      # slack.py
 │   └── secrets/     # keyring_store.py
-├── services/        # 유스케이스: projects, contacts, mail_ingest, classification,
-│                    #   issues, todos, schedules, suggestions, reports, backup
+├── services/        # 유스케이스: audit, organizations, projects, contacts, mail_ingest,
+│                    #   classification, issues, todos, schedules, suggestions, reports, backup
 ├── web/             # app.py(팩토리), routers/, templates/, static/, security.py
 ├── worker/          # scheduler.py, jobs.py (수집·동기화·백업)
 ├── cli/             # Typer 명령 (secret, init, serve, doctor, migrate, backup, restore)
@@ -61,13 +62,16 @@ bootstrap → 전부 (조립만)
 domain → (아무것도 의존하지 않음)
 ```
 
-## 4. 데이터 모델 (초안)
+## 4. 데이터 모델
+
+✔ = 구현됨(마이그레이션 있음), 나머지는 초안. 엔티티 테이블 공통: `id`(UUID 문자열), `archived_at`(보관 = soft delete), `created_at`·`updated_at`(UTC).
 
 | 테이블 | 핵심 컬럼 | 비고 |
 |---|---|---|
-| `projects` | id(UUID), code, name, org_id, type, status, priority, start/end, archived_at | 코드 변경 자유 |
+| `projects` ✔ | id, code(UNIQUE NOCASE), name, org_id(FK RESTRICT), type, status, priority, start_date/end_date, description, sort_order, archived_at | 코드 변경 자유 · status/priority 는 CHECK (값은 domain enum) |
 | `project_profiles` | project_id, domains, keywords, title_patterns, excludes, weights | 분류 규칙 입력 |
-| `organizations` | id, name, domains | |
+| `organizations` ✔ | id, name(UNIQUE NOCASE), kind(internal/customer/partner/other), note, archived_at | |
+| `organization_domains` ✔ | domain(PK), org_id(FK CASCADE), position | 도메인 하나 = 조직 하나 |
 | `contacts` | id, name, org_id, title, note | |
 | `contact_emails` | contact_id, email | 1:N |
 | `project_members` | project_id, contact_id, role | |
@@ -81,9 +85,9 @@ domain → (아무것도 의존하지 않음)
 | `todos` | id, project_id, title, source(mail/issue/manual), source_id, owner(me/other), contact_id, due, priority, status, sort | |
 | `schedules` | id, project_id, title, date, start/end, kind, done, gcal_event_id, gcal_hash | |
 | `suggestions` | id, kind(classify/issue/todo/schedule/contact), target, payload(JSON), evidence_mail_ids, confidence, status(pending/accepted/edited/dismissed), input_hash | AI 제안함 |
-| `job_runs` | id, job, started_at, finished_at, ok, summary, error | 실패 화면 표시 |
-| `audit_log` | entity, entity_id, action, diff, at | |
-| `app_meta` | key, value | |
+| `job_runs` ✔ | id, job, started_at, finished_at, ok(실행 중 NULL), summary, error | 실패 화면 표시 |
+| `audit_log` ✔ | id, entity, entity_id, action, diff(JSON `{필드: [이전, 이후]}`), at | 모든 엔티티 공통 (7장) |
+| `app_meta` ✔ | key, value | |
 
 ## 5. 주요 흐름
 
@@ -134,3 +138,26 @@ enabled = false
 [notify.slack]
 enabled = false
 ```
+
+## 7. CRUD 기능 추가 절차
+
+1단계 조직·프로젝트(`organizations`, `projects`)가 기준 구현이다. 담당자 등 새 엔티티는 같은 순서·같은 모양으로 만든다.
+
+| 순서 | 위치 | 만들 것 | 기준 예 |
+|---|---|---|---|
+| 1 | `domain/<엔티티>.py` | `XxxDraft`(입력 그대로의 문자열) → `validate()` → `XxxFields`(검증·정규화된 값) / 엔티티(frozen dataclass): `create`·`edit`·`archive`·`restore`·`check_deletable` / `AUDIT_ENTITY` + `audit_fields()` / 상태·구분 값은 `StrEnum` + `label` | `domain/projects.py` |
+| 2 | `ports/repositories.py`, `ports/uow.py` | `XxxRepository` Protocol (`add`·`update`·`delete`·`get`·`find(archived=)` + 필요한 조회), UoW 에 속성 추가 | `ProjectRepository` |
+| 3 | `adapters/db/` | 모델(`models.py`), 마이그레이션(`alembic/versions/NNNN_*.py`), `SqlXxxRepository`(행 ↔ 엔티티 변환), UoW 등록 | `SqlProjectRepository` |
+| 4 | `services/<엔티티>.py` | 서비스 메서드 1개 = UoW 1개. 유일성·참조 검사, 변경마다 `record_change(...)` | `services/projects.py` |
+| 5 | `bootstrap.py`, `web/app.py` | `Container` 에 서비스 생성 메서드, `WebServices` Protocol 에 추가 | `Container.projects()` |
+| 6 | `web/routers/`, `web/templates/<엔티티>/` | 목록·새로·상세(이력)·수정·보관·복원·삭제 확인 라우트, `_form.html` 조각 | `routers/projects.py` |
+| 7 | `tests/` | domain 단위, 서비스 단위(`tests/fakes/uow.py` 에 메모리 리포지토리 추가), Sql 통합, 마이그레이션, e2e 흐름 | `test_project_service.py` 등 |
+
+**지켜야 할 규칙**
+
+- **ID 와 표시값 분리**: 연결은 항상 UUID `id`. 사람이 보는 코드·이름은 바꿀 수 있고, 유일해야 하면 `UNIQUE` + `COLLATE NOCASE` 와 서비스 검사를 둘 다 둔다 (서비스 검사는 폼에 필드 오류로 보여 주기 위함).
+- **오류**: 입력 문제는 `domain.errors.InvalidInputError({필드: 메시지})`, 상태 문제는 `InvalidStateError`, 없음은 `core.errors.NotFoundError`(웹 404), 다른 데이터와 충돌은 `ConflictError`. 메시지는 사용자에게 그대로 보여 줄 한국어.
+- **변경 이력**: 생성·수정·보관·복원·삭제를 변경과 **같은 UoW** 에서 `services.audit.record_change` 로 기록한다. 바뀐 것이 없는 수정은 저장도 기록도 하지 않는다. 화면 배치값(정렬 순서 등)은 `audit_fields()` 에서 뺀다. 새 엔티티는 `web/present.py` 의 `ENTITY_LABELS`·`ENTITY_URLS`·`FIELD_LABELS` 에 이름을 추가한다.
+- **삭제**: 기본은 보관(soft delete). 완전 삭제는 보관된 항목만, 이름·코드를 직접 입력해 확인(`check_deletable`)하고, 다른 데이터가 참조하면 `ConflictError`. 삭제 이력에는 마지막 값이 남는다.
+- **웹**: 폼은 HTMX(`hx-post`)로 보낸다 — CSRF 헤더가 자동으로 붙는다. 검증 실패 → 폼 조각(`_form.html`)을 오류와 함께 다시 그림, 성공 → `HX-Redirect`, 버튼 동작 실패 → `deps.flash()`(#flash 영역). 라우터에는 서비스 호출과 템플릿 연결만 둔다.
+- **폼 읽기**: `deps.FormData` 의존성 사용 (urlencoded, 표준 라이브러리 파싱 — python-multipart 없음).

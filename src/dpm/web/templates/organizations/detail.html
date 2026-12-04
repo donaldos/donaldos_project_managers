@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, history_table %}
+
+{% block title %}{{ org.name }}{% endblock %}
+
+{% block content %}
+<section class="page-head row">
+  <div>
+    <p class="muted"><a href="/organizations{{ '?view=archived' if org.archived else '' }}">조직</a></p>
+    <h1>{{ org.name }}</h1>
+  </div>
+  <div class="actions">
+    {% if org.archived %}
+    <button class="btn" hx-post="/organizations/{{ org.id }}/restore">복원</button>
+    <a class="btn btn-danger" href="/organizations/{{ org.id }}/delete">완전 삭제</a>
+    {% else %}
+    <a class="btn btn-primary" href="/organizations/{{ org.id }}/edit">수정</a>
+    <button class="btn" hx-post="/organizations/{{ org.id }}/archive"
+            hx-confirm="'{{ org.name }}' 조직을 보관할까요? 보관하면 새 프로젝트의 고객사로 고를 수 없습니다.">보관</button>
+    {% endif %}
+  </div>
+</section>
+
+{% if org.archived %}
+<p class="alert alert-info">{{ org.archived_at | local_dt }} 에 보관된 조직입니다. 수정하려면 먼저 복원하세요.</p>
+{% endif %}
+
+<dl class="props">
+  <dt>구분</dt><dd>{{ badge(org.kind) }}</dd>
+  <dt>메일 도메인</dt><dd>{{ org.domains | join(", ") or "—" }}</dd>
+  <dt>메모</dt><dd class="pre">{{ org.note or "—" }}</dd>
+  <dt>등록·수정</dt><dd>{{ org.created_at | local_dt }} · {{ org.updated_at | local_dt }}</dd>
+</dl>
+
+<section>
+  <h2>고객사로 연결된 프로젝트</h2>
+  {% if projects %}
+  <ul class="plain">
+    {% for p in projects %}
+    <li><a href="/projects/{{ p.id }}">{{ p.code }} · {{ p.name }}</a> {{ badge(p.status) }}
+      {% if p.archived %}<span class="muted">(보관됨)</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">연결된 프로젝트가 없습니다.</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>변경 이력</h2>
+  {{ history_table(history, {}) }}
+</section>
+{% endblock %}

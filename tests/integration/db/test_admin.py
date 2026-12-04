@@ -206,7 +206,7 @@ def test_복원_서비스는_복원_후_최신_스키마로_올린다(
 
     report = service.restore(old)
 
-    assert report.source_revision == "0001"
+    assert report.source_revision == head_revision()
     assert report.safety_snapshot is not None
     assert report.migration.to_revision == head_revision()
     with engine.connect() as conn:

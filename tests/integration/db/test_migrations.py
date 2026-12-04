@@ -11,6 +11,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from dpm.adapters.db.migrations import (
     SNAPSHOT_PREFIX,
@@ -24,7 +25,14 @@ from dpm.adapters.db.models import Base
 from dpm.core.errors import MigrationError
 from tests.fakes.clock import FixedClock
 
-APP_TABLES = {"app_meta", "job_runs", "audit_log"}
+APP_TABLES = {
+    "app_meta",
+    "job_runs",
+    "audit_log",
+    "organizations",
+    "organization_domains",
+    "projects",
+}
 
 
 def tables(engine: Engine) -> set[str]:
@@ -92,6 +100,56 @@ def test_모델과_마이그레이션_스크립트가_일치한다(engine: Engin
         diff = compare_metadata(ctx, Base.metadata)
 
     assert diff == []
+
+
+def test_0001에서_0002로_올려도_기존_이력이_남고_내리면_새_테이블만_사라진다(
+    raw_engine: Engine,
+) -> None:
+    alembic(raw_engine, "upgrade", "0001")
+    with raw_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO audit_log (entity, entity_id, action, diff, at) "
+                "VALUES ('x', '1', 'created', '{}', '2026-12-01 00:00:00')"
+            )
+        )
+
+    alembic(raw_engine, "upgrade", "0002")
+    with raw_engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM audit_log")).scalar() == 1
+    indexes = {i["name"] for i in inspect(raw_engine).get_indexes("audit_log")}
+    assert "ix_audit_log_at" in indexes
+
+    alembic(raw_engine, "downgrade", "0001")
+    assert tables(raw_engine) == {"app_meta", "job_runs", "audit_log", "alembic_version"}
+    with raw_engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM audit_log")).scalar() == 1
+
+
+def test_0002_제약조건이_잘못된_값을_막는다(engine: Engine) -> None:
+    """CHECK·UNIQUE(NOCASE)·FK 는 서비스 검증을 우회한 쓰기도 막는다."""
+    now = "'2026-12-01 00:00:00'"
+    org = f"INSERT INTO organizations VALUES ('o1', 'ACME', 'customer', '', NULL, {now}, {now})"
+    project = (
+        "INSERT INTO projects (id, code, name, org_id, type, status, priority, description, "
+        "sort_order, created_at, updated_at) VALUES "
+        "('{id}', '{code}', 'n', {org}, '', '{status}', 'medium', '', 0, " + now + ", " + now + ")"
+    )
+    with engine.begin() as conn:
+        conn.execute(text(org))
+        conn.execute(text(project.format(id="p1", code="P-1", org="'o1'", status="active")))
+
+    bad = [
+        org.replace("'o1', 'ACME'", "'o2', 'acme'"),  # 이름 대소문자만 다름
+        org.replace("'o1', 'ACME', 'customer'", "'o3', 'X', 'vendor'"),  # 구분 값
+        project.format(id="p2", code="p-1", org="NULL", status="active"),  # 코드 대소문자
+        project.format(id="p3", code="P-3", org="NULL", status="done"),  # 상태 값
+        project.format(id="p4", code="P-4", org="'nope'", status="active"),  # 없는 조직
+        "DELETE FROM organizations WHERE id = 'o1'",  # 프로젝트가 쓰는 조직
+    ]
+    for sql in bad:
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(sql))
 
 
 # ---------------------------------------------------------------- 스냅샷

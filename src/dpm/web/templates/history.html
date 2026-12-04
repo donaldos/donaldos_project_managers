@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macros.html" import change_list %}
+
+{% block title %}변경 이력{% endblock %}
+
+{% block content %}
+<section class="page-head"><h1>변경 이력</h1></section>
+
+<nav class="tabs" aria-label="대상">
+  <a href="/history" {% if not entity %}aria-current="page"{% endif %}>전체</a>
+  {% for key, label in entities.items() %}
+  <a href="/history?entity={{ key }}" {% if entity == key %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if entries %}
+<table class="table history">
+  <thead><tr><th>시각</th><th>대상</th><th>동작</th><th>변경 내용</th></tr></thead>
+  <tbody>
+  {% for e in entries %}
+    {% set title = titles[(e.entity, e.entity_id)] %}
+    <tr>
+      <td class="nowrap">{{ e.at | local_dt }}</td>
+      <td>
+        <span class="muted">{{ entity_label(e.entity) }}</span>
+        {% if e.action != "deleted" and entity_url(e.entity, e.entity_id) %}
+        <a href="{{ entity_url(e.entity, e.entity_id) }}">{{ title }}</a>
+        {% else %}{{ title }}{% endif %}
+      </td>
+      <td>{{ action_label(e.action) }}</td>
+      <td>{{ change_list(e, org_names) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted">최근 100건까지 보여 줍니다.</p>
+{% else %}
+<section class="empty"><h2>아직 변경 이력이 없습니다</h2></section>
+{% endif %}
+{% endblock %}

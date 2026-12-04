@@ -1,0 +1,42 @@
+{% from "_macros.html" import field_error, invalid %}
+<form class="form" hx-post="{{ action }}" hx-swap="outerHTML">
+  {% if errors %}<p class="alert alert-error" role="alert">입력 내용을 확인하세요.</p>{% endif %}
+
+  <div class="grid-2">
+    <div class="field">
+      <label for="name">이름 <span class="req">*</span></label>
+      <input id="name" name="name" value="{{ draft.name }}" maxlength="200" required
+             {{ invalid(errors, "name") }}>
+      {{ field_error(errors, "name") }}
+    </div>
+    <div class="field">
+      <label for="kind">구분</label>
+      <select id="kind" name="kind" {{ invalid(errors, "kind") }}>
+        {% for k in kinds %}
+        <option value="{{ k.value }}" {% if k.value == draft.kind %}selected{% endif %}>{{ k.label }}</option>
+        {% endfor %}
+      </select>
+      {{ field_error(errors, "kind") }}
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="domains">메일 도메인</label>
+    <textarea id="domains" name="domains" rows="3" placeholder="example.com&#10;example.co.kr"
+              {{ invalid(errors, "domains") }}>{{ draft.domains }}</textarea>
+    <p class="hint">한 줄에 하나씩 (쉼표로 구분해도 됩니다). 메일 주소를 넣으면 @ 뒤만 씁니다.
+      도메인 하나는 한 조직에만 등록할 수 있습니다.</p>
+    {{ field_error(errors, "domains") }}
+  </div>
+
+  <div class="field">
+    <label for="note">메모</label>
+    <textarea id="note" name="note" rows="3" {{ invalid(errors, "note") }}>{{ draft.note }}</textarea>
+    {{ field_error(errors, "note") }}
+  </div>
+
+  <div class="actions">
+    <button type="submit" class="btn btn-primary">저장</button>
+    <a class="btn" href="{{ '/organizations/' ~ org.id if org else '/organizations' }}">취소</a>
+  </div>
+</form>

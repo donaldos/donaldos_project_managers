@@ -1,0 +1,78 @@
+"""라우터 공용 도우미 — 서비스·템플릿 꺼내기, 폼 읽기, HTMX 응답.
+
+폼은 HTMX 가 `application/x-www-form-urlencoded` 로 보낸다. 표준 라이브러리로 직접 읽어
+python-multipart 의존성을 들이지 않는다 (파일 업로드가 필요해지면 그때 ADR 로 결정).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Annotated, Any
+from urllib.parse import parse_qsl
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, Response
+
+if TYPE_CHECKING:
+    from fastapi.templating import Jinja2Templates
+
+    from dpm.web.app import WebServices
+
+MAX_FORM_BYTES = 64 * 1024
+MAX_FORM_FIELDS = 100
+FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
+
+
+def services(request: Request) -> WebServices:
+    svc: WebServices = request.app.state.services
+    return svc
+
+
+def templates(request: Request) -> Jinja2Templates:
+    tpl: Jinja2Templates = request.app.state.templates
+    return tpl
+
+
+def render(
+    request: Request, name: str, context: dict[str, Any] | None = None, *, status: int = 200
+) -> HTMLResponse:
+    return templates(request).TemplateResponse(request, name, context or {}, status_code=status)
+
+
+async def _form_data(request: Request) -> dict[str, str]:
+    """폼 본문 → {이름: 값}. 같은 이름이 여러 번 오면 마지막 값."""
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type != FORM_CONTENT_TYPE:
+        return {}
+    body = await request.body()
+    if len(body) > MAX_FORM_BYTES:
+        raise HTTPException(status_code=413, detail="입력 내용이 너무 깁니다")
+    try:
+        pairs = parse_qsl(
+            body.decode("utf-8"),
+            keep_blank_values=True,
+            strict_parsing=False,
+            max_num_fields=MAX_FORM_FIELDS,
+        )
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="폼 내용을 읽을 수 없습니다") from exc
+    return dict(pairs)
+
+
+FormData = Annotated[dict[str, str], Depends(_form_data)]
+
+
+def hx_redirect(url: str) -> Response:
+    """HTMX 요청 성공 후 페이지 이동."""
+    return Response(status_code=200, headers={"HX-Redirect": url})
+
+
+def hx_refresh() -> Response:
+    return Response(status_code=200, headers={"HX-Refresh": "true"})
+
+
+def flash(request: Request, message: str, *, kind: str = "error") -> HTMLResponse:
+    """버튼 동작이 실패했을 때 — 페이지 위쪽 알림 영역(#flash)에 메시지를 띄운다."""
+    response = render(request, "_flash.html", {"message": message, "kind": kind})
+    response.headers["HX-Retarget"] = "#flash"
+    response.headers["HX-Reswap"] = "innerHTML"
+    return response

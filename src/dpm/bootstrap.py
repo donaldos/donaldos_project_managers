@@ -32,9 +32,12 @@ from dpm.ports.clock import Clock
 from dpm.ports.health import HealthCheck
 from dpm.ports.secrets import SecretStore
 from dpm.ports.uow import UnitOfWorkFactory
+from dpm.services.audit import AuditService
 from dpm.services.doctor import DoctorService, SecretsCheck, SkippedCheck
 from dpm.services.jobs import JobRecorder
 from dpm.services.maintenance import MaintenanceService
+from dpm.services.organizations import OrganizationService
+from dpm.services.projects import ProjectService
 from dpm.services.secrets import SecretService
 from dpm.web.app import Lifecycle, create_app
 from dpm.worker.jobs import default_jobs
@@ -123,6 +126,17 @@ class Container:
         return MaintenanceService(
             admin, self.clock(), backup_dir=settings.backup_dir, uow_factory=self.uow_factory
         )
+
+    # ------------------------------------------------------------ 업무
+
+    def projects(self) -> ProjectService:
+        return ProjectService(self.uow_factory(), self.clock())
+
+    def organizations(self) -> OrganizationService:
+        return OrganizationService(self.uow_factory(), self.clock())
+
+    def audit(self) -> AuditService:
+        return AuditService(self.uow_factory())
 
     # ------------------------------------------------------------ 점검
 

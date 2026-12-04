@@ -14,11 +14,19 @@
   <header class="topbar">
     <a class="brand" href="/">DPM</a>
     <nav class="nav" aria-label="주 메뉴">
-      <a href="/" {% if page == "dashboard" %}aria-current="page"{% endif %}>대시보드</a>
+      {% for key, href, label in [
+        ("dashboard", "/", "대시보드"),
+        ("projects", "/projects", "프로젝트"),
+        ("organizations", "/organizations", "조직"),
+        ("history", "/history", "변경 이력"),
+      ] %}
+      <a href="{{ href }}" {% if page == key %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
     </nav>
   </header>
 
   <main class="content" id="main">
+    <div id="flash" aria-live="polite"></div>
     {% block content %}{% endblock %}
   </main>
 

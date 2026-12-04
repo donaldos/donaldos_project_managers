@@ -5,6 +5,8 @@
   --muted: #667085;
   --line: #e4e7ec;
   --accent: #2f5bd3;
+  --accent-soft: #e6ecfb;
+  --danger: #c0362c;
   --radius: 8px;
   font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
   color: var(--text);
@@ -19,6 +21,8 @@
     --muted: #98a2b3;
     --line: #2c323c;
     --accent: #7d9cf0;
+    --accent-soft: #243156;
+    --danger: #f07167;
   }
 }
 
@@ -58,6 +62,67 @@ a { color: var(--accent); }
 .empty h2 { margin: 0 0 .5rem; font-size: 1.125rem; }
 
 .footer { padding: 1rem 1.5rem; color: var(--muted); font-size: .8rem; text-align: right; }
+
+/* ---------------------------------------------------------------- 목록·상세·폼 */
+.page-head.row { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1rem; }
+h2 { font-size: 1.1rem; margin: 2rem 0 .75rem; }
+.nowrap { white-space: nowrap; }
+.pre { white-space: pre-wrap; }
+.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: .4rem; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: .25rem; padding: .45rem .9rem;
+  font: inherit; font-size: .9rem; color: var(--text); text-decoration: none; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.btn:hover { border-color: var(--accent); }
+.btn:disabled { opacity: .35; cursor: default; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-danger { color: var(--danger); border-color: var(--danger); }
+.btn-icon { padding: .15rem .45rem; font-size: .75rem; }
+.actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.tabs { display: flex; gap: .25rem; margin-bottom: 1rem; }
+.toolbar .tabs { margin-bottom: 0; }
+.tabs a { padding: .35rem .8rem; border-radius: var(--radius); color: var(--muted); text-decoration: none; }
+.tabs a[aria-current="page"] { background: var(--surface); color: var(--text); border: 1px solid var(--line); }
+.filter { display: flex; gap: .5rem; align-items: center; }
+
+.table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.table th, .table td { padding: .6rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.table th { color: var(--muted); font-weight: 600; font-size: .85rem; }
+.table tbody tr:last-child td { border-bottom: 0; }
+.changes { margin: 0; padding-left: 1rem; }
+.change-field { color: var(--muted); }
+
+.badge { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .8rem; background: var(--line); }
+.badge-active, .badge-high { background: var(--accent-soft); color: var(--accent); }
+.badge-closed, .badge-low { color: var(--muted); }
+
+.props { display: grid; grid-template-columns: 8rem 1fr; gap: .5rem 1rem; margin: 1rem 0; padding: 1rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.props dt { color: var(--muted); }
+.props dd { margin: 0; }
+
+.form { display: grid; gap: 1rem; max-width: 820px; padding: 1.25rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+.field { display: grid; gap: .3rem; }
+.field label, .form > label { font-weight: 600; font-size: .9rem; }
+.form input, .form select, .form textarea, .filter select {
+  font: inherit; padding: .45rem .6rem; color: var(--text);
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.form [aria-invalid="true"] { border-color: var(--danger); }
+.hint { margin: 0; color: var(--muted); font-size: .8rem; }
+.req { color: var(--danger); }
+.field-error { margin: 0; color: var(--danger); font-size: .85rem; }
+.danger-zone { border-color: var(--danger); }
+
+.alert { padding: .7rem 1rem; border-radius: var(--radius); margin: 0 0 1rem; border: 1px solid var(--line); background: var(--surface); }
+.alert-error { border-color: var(--danger); color: var(--danger); }
+.alert-info { border-color: var(--accent); }
 
 /* HTMX 요청 중 표시 (htmx 기본 인디케이터 스타일 대신 — CSP) */
 .htmx-indicator { opacity: 0; transition: opacity 200ms ease-in; }

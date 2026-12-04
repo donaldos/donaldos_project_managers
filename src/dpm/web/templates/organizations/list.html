@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, tabs %}
+
+{% block title %}조직{% endblock %}
+
+{% block content %}
+<section class="page-head row">
+  <h1>조직</h1>
+  <a class="btn btn-primary" href="/organizations/new">새 조직</a>
+</section>
+
+<div class="toolbar">{{ tabs("/organizations", view) }}</div>
+
+{% if orgs %}
+<table class="table">
+  <thead><tr><th>이름</th><th>구분</th><th>메일 도메인</th></tr></thead>
+  <tbody>
+  {% for o in orgs %}
+    <tr>
+      <td><a href="/organizations/{{ o.id }}">{{ o.name }}</a></td>
+      <td>{{ badge(o.kind) }}</td>
+      <td>{{ o.domains | join(", ") or "—" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<section class="empty">
+  {% if view == "archived" %}
+  <h2>보관된 조직이 없습니다</h2>
+  {% else %}
+  <h2>아직 조직이 없습니다</h2>
+  <p class="muted">고객사·협력사를 등록하면 메일 도메인으로 담당자와 프로젝트가 자동 연결됩니다.
+    <a href="/organizations/new">조직 등록</a></p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

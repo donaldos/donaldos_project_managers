@@ -34,3 +34,11 @@ class DatabaseError(DpmError):
 
 class MigrationError(DatabaseError):
     """스키마 마이그레이션 또는 마이그레이션 전 스냅샷 실패. DB 는 바뀌지 않은 상태다."""
+
+
+class NotFoundError(DpmError):
+    """요청한 항목이 없음 (이미 삭제됐거나 잘못된 id)."""
+
+
+class ConflictError(DpmError):
+    """다른 데이터와 충돌해 할 수 없음 (예: 프로젝트가 연결된 조직의 삭제)."""

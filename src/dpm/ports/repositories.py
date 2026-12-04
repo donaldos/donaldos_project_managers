@@ -1,9 +1,18 @@
-"""리포지토리 포트. 구현은 domain 객체를 주고받고, 저장 기술(ORM 행)을 밖으로 내보내지 않는다."""
+"""리포지토리 포트. 구현은 domain 객체를 주고받고, 저장 기술(ORM 행)을 밖으로 내보내지 않는다.
 
+공통 규칙 (엔티티 CRUD 리포지토리)
+- `add` 는 새 레코드, `update` 는 id 로 찾아 전체 값을 덮어쓴다 (없으면 LookupError)
+- `delete` 는 실제 삭제 — 보관(soft delete)은 엔티티 상태로 표현하고 `update` 로 저장한다
+- 목록의 `archived` 인자: False = 사용 중만, True = 보관된 것만, None = 전부
+"""
+
+from collections.abc import Iterable
 from typing import Protocol
 
 from dpm.domain.audit import AuditEntry
 from dpm.domain.jobs import JobRun
+from dpm.domain.organizations import Organization
+from dpm.domain.projects import Project, ProjectStatus
 
 
 class AppMetaRepository(Protocol):
@@ -39,4 +48,66 @@ class AuditLogRepository(Protocol):
 
     def list_for(self, entity: str, entity_id: str) -> list[AuditEntry]:
         """오래된 순."""
+        ...
+
+    def recent(self, *, limit: int = 100, entity: str | None = None) -> list[AuditEntry]:
+        """최근 순."""
+        ...
+
+
+class OrganizationRepository(Protocol):
+    def add(self, org: Organization) -> None: ...
+
+    def update(self, org: Organization) -> None: ...
+
+    def delete(self, org_id: str) -> None: ...
+
+    def get(self, org_id: str) -> Organization | None: ...
+
+    def get_by_name(self, name: str) -> Organization | None:
+        """대소문자 구분 없이 찾는다."""
+        ...
+
+    def domain_owners(self, domains: Iterable[str]) -> dict[str, str]:
+        """주어진 도메인 중 이미 등록된 것: {도메인: 조직 id}."""
+        ...
+
+    def find(self, *, archived: bool | None = False) -> list[Organization]:
+        """이름 순."""
+        ...
+
+
+class ProjectRepository(Protocol):
+    def add(self, project: Project) -> None: ...
+
+    def update(self, project: Project) -> None: ...
+
+    def delete(self, project_id: str) -> None: ...
+
+    def get(self, project_id: str) -> Project | None: ...
+
+    def get_by_code(self, code: str) -> Project | None:
+        """대소문자 구분 없이 찾는다."""
+        ...
+
+    def find(
+        self,
+        *,
+        archived: bool | None = False,
+        status: ProjectStatus | None = None,
+        org_id: str | None = None,
+    ) -> list[Project]:
+        """화면 정렬 순서(sort_order) 순."""
+        ...
+
+    def count_by_org(self, org_id: str) -> int:
+        """보관된 것을 포함해 이 조직을 고객사로 쓰는 프로젝트 수."""
+        ...
+
+    def max_sort_order(self) -> int:
+        """프로젝트가 없으면 0."""
+        ...
+
+    def types(self) -> list[str]:
+        """지금까지 쓴 유형 값 (자동완성용, 가나다순)."""
         ...

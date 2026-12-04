@@ -1,0 +1,227 @@
+"""`UnitOfWork` 메모리 구현 — 서비스 단위 테스트용.
+
+commit 해야만 저장소(`MemoryStore`)에 반영되고, commit 없이 블록을 나가면 버려진다
+(실제 UoW 와 같은 규칙).
+엔티티가 불변(frozen dataclass)이므로 dict 를 얕게 복사하는 것으로 충분하다.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
+from types import TracebackType
+from typing import Self
+
+from dpm.domain.audit import AuditEntry
+from dpm.domain.jobs import JobRun
+from dpm.domain.organizations import Organization
+from dpm.domain.projects import Project, ProjectStatus
+
+
+@dataclass
+class MemoryStore:
+    meta: dict[str, str] = field(default_factory=dict)
+    job_runs: dict[int, JobRun] = field(default_factory=dict)
+    audit: list[AuditEntry] = field(default_factory=list)
+    organizations: dict[str, Organization] = field(default_factory=dict)
+    projects: dict[str, Project] = field(default_factory=dict)
+    commits: int = 0
+
+    def copy(self) -> MemoryStore:
+        return MemoryStore(
+            meta=dict(self.meta),
+            job_runs=dict(self.job_runs),
+            audit=list(self.audit),
+            organizations=dict(self.organizations),
+            projects=dict(self.projects),
+            commits=self.commits,
+        )
+
+
+class MemoryMeta:
+    def __init__(self, s: MemoryStore) -> None:
+        self._s = s
+
+    def get(self, key: str) -> str | None:
+        return self._s.meta.get(key)
+
+    def set(self, key: str, value: str) -> None:
+        self._s.meta[key] = value
+
+
+class MemoryJobRuns:
+    def __init__(self, s: MemoryStore) -> None:
+        self._s = s
+
+    def add(self, run: JobRun) -> JobRun:
+        saved = replace(run, id=max(self._s.job_runs, default=0) + 1)
+        self._s.job_runs[saved.id or 0] = saved
+        return saved
+
+    def update(self, run: JobRun) -> None:
+        if run.id not in self._s.job_runs:
+            raise LookupError(run.id)
+        self._s.job_runs[run.id] = run
+
+    def get(self, run_id: int) -> JobRun | None:
+        return self._s.job_runs.get(run_id)
+
+    def recent(self, *, limit: int = 50, job: str | None = None) -> list[JobRun]:
+        runs = [r for r in self._s.job_runs.values() if job is None or r.job == job]
+        return sorted(runs, key=lambda r: (r.started_at, r.id or 0), reverse=True)[:limit]
+
+    def running(self) -> list[JobRun]:
+        runs = [r for r in self._s.job_runs.values() if r.running]
+        return sorted(runs, key=lambda r: (r.started_at, r.id or 0))
+
+
+class MemoryAudit:
+    def __init__(self, s: MemoryStore) -> None:
+        self._s = s
+
+    def add(self, entry: AuditEntry) -> AuditEntry:
+        saved = replace(entry, id=len(self._s.audit) + 1)
+        self._s.audit.append(saved)
+        return saved
+
+    def list_for(self, entity: str, entity_id: str) -> list[AuditEntry]:
+        return [e for e in self._s.audit if (e.entity, e.entity_id) == (entity, entity_id)]
+
+    def recent(self, *, limit: int = 100, entity: str | None = None) -> list[AuditEntry]:
+        found = [e for e in self._s.audit if entity is None or e.entity == entity]
+        return sorted(found, key=lambda e: (e.at, e.id or 0), reverse=True)[:limit]
+
+
+def _archived_ok(archived_at: object, archived: bool | None) -> bool:
+    return archived is None or (archived_at is not None) == archived
+
+
+class MemoryOrganizations:
+    def __init__(self, s: MemoryStore) -> None:
+        self._s = s
+
+    def add(self, org: Organization) -> None:
+        if org.id in self._s.organizations:
+            raise ValueError(f"중복 id: {org.id}")
+        self._s.organizations[org.id] = org
+
+    def update(self, org: Organization) -> None:
+        if org.id not in self._s.organizations:
+            raise LookupError(org.id)
+        self._s.organizations[org.id] = org
+
+    def delete(self, org_id: str) -> None:
+        del self._s.organizations[org_id]
+
+    def get(self, org_id: str) -> Organization | None:
+        return self._s.organizations.get(org_id)
+
+    def get_by_name(self, name: str) -> Organization | None:
+        return next(
+            (o for o in self._s.organizations.values() if o.name.lower() == name.lower()), None
+        )
+
+    def domain_owners(self, domains: Iterable[str]) -> dict[str, str]:
+        wanted = set(domains)
+        return {d: o.id for o in self._s.organizations.values() for d in o.domains if d in wanted}
+
+    def find(self, *, archived: bool | None = False) -> list[Organization]:
+        found = [o for o in self._s.organizations.values() if _archived_ok(o.archived_at, archived)]
+        return sorted(found, key=lambda o: (o.name.lower(), o.id))
+
+
+class MemoryProjects:
+    def __init__(self, s: MemoryStore) -> None:
+        self._s = s
+
+    def add(self, project: Project) -> None:
+        if project.id in self._s.projects:
+            raise ValueError(f"중복 id: {project.id}")
+        self._s.projects[project.id] = project
+
+    def update(self, project: Project) -> None:
+        if project.id not in self._s.projects:
+            raise LookupError(project.id)
+        self._s.projects[project.id] = project
+
+    def delete(self, project_id: str) -> None:
+        del self._s.projects[project_id]
+
+    def get(self, project_id: str) -> Project | None:
+        return self._s.projects.get(project_id)
+
+    def get_by_code(self, code: str) -> Project | None:
+        return next((p for p in self._s.projects.values() if p.code.lower() == code.lower()), None)
+
+    def find(
+        self,
+        *,
+        archived: bool | None = False,
+        status: ProjectStatus | None = None,
+        org_id: str | None = None,
+    ) -> list[Project]:
+        found = [
+            p
+            for p in self._s.projects.values()
+            if _archived_ok(p.archived_at, archived)
+            and (status is None or p.status == status)
+            and (org_id is None or p.org_id == org_id)
+        ]
+        return sorted(found, key=lambda p: (p.sort_order, p.created_at, p.id))
+
+    def count_by_org(self, org_id: str) -> int:
+        return sum(1 for p in self._s.projects.values() if p.org_id == org_id)
+
+    def max_sort_order(self) -> int:
+        return max((p.sort_order for p in self._s.projects.values()), default=0)
+
+    def types(self) -> list[str]:
+        return sorted({p.type for p in self._s.projects.values() if p.type})
+
+
+class MemoryUnitOfWork:
+    def __init__(self, store: MemoryStore) -> None:
+        self._store = store
+        self._work: MemoryStore | None = None
+
+    def _bind(self, work: MemoryStore) -> None:
+        self.meta = MemoryMeta(work)
+        self.job_runs = MemoryJobRuns(work)
+        self.audit = MemoryAudit(work)
+        self.organizations = MemoryOrganizations(work)
+        self.projects = MemoryProjects(work)
+
+    def __enter__(self) -> Self:
+        if self._work is not None:
+            raise RuntimeError("UnitOfWork 는 중첩해서 열 수 없습니다")
+        self._work = self._store.copy()
+        self._bind(self._work)
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self._work = None
+
+    def commit(self) -> None:
+        if self._work is None:
+            raise RuntimeError("UnitOfWork 가 열려 있지 않습니다")
+        self._work.commits += 1
+        self._store.__dict__.update(self._work.copy().__dict__)
+
+    def rollback(self) -> None:
+        self._work = self._store.copy()
+        self._bind(self._work)
+
+
+class MemoryUnitOfWorkFactory:
+    """`UnitOfWorkFactory` 가짜. `store` 로 커밋된 상태를 직접 확인한다."""
+
+    def __init__(self) -> None:
+        self.store = MemoryStore()
+
+    def __call__(self) -> MemoryUnitOfWork:
+        return MemoryUnitOfWork(self.store)

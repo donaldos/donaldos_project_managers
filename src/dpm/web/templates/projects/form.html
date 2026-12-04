@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "프로젝트 수정" if project else "새 프로젝트" }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <h1>{{ "프로젝트 수정 — " ~ project.code if project else "새 프로젝트" }}</h1>
+</section>
+{% include "projects/_form.html" %}
+{% endblock %}

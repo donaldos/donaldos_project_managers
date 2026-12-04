@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "조직 수정" if org else "새 조직" }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <h1>{{ "조직 수정 — " ~ org.name if org else "새 조직" }}</h1>
+</section>
+{% include "organizations/_form.html" %}
+{% endblock %}
