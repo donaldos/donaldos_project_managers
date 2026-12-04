@@ -7,7 +7,7 @@ from typing import Annotated, cast
 import typer
 
 from dpm.cli._common import EXIT_NOT_FOUND, app, fail
-from dpm.core.config import CONFIG_ENV_VAR, resolve_config_path
+from dpm.core.config import CONFIG_ENV_VAR, DEFAULT_PORT, resolve_config_path
 from dpm.core.config_writer import (
     AIProvider,
     InitAnswers,
@@ -51,7 +51,7 @@ def _ask() -> InitAnswers:
     emails = parse_emails(
         typer.prompt("내 메일 주소 (별칭 포함, 쉼표로 구분)", default="", show_default=False)
     )
-    port = typer.prompt("웹 서버 포트", default=8765, type=int)
+    port = typer.prompt("웹 서버 포트", default=DEFAULT_PORT, type=int)
 
     typer.echo("AI 요약 방식: none(사용 안 함) / anthropic(API 키 필요)")
     typer.echo("              claude_cli(설치된 Claude CLI 사용)")

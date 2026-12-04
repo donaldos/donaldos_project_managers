@@ -55,6 +55,7 @@ class World:
                 priority="high",
                 start_date="2026-01-01",
                 description="줄1\n줄2",
+                notion_url="https://www.notion.so/KW-01",
             )
         )
         q = self.projects.create(ProjectDraft(code="OLD", name="옛 프로젝트"))
@@ -201,6 +202,7 @@ def test_CSV_로_내보내면_다시_가져올_수_있다(source: World) -> None
     assert contacts.ok and projects.ok
     assert {c.name for c in target.contacts.find(archived=None)} == {"김고객", "메일없음"}
     assert [p.code for p in target.projects.find(archived=None)] == ["KW", "OLD"]
+    assert target.projects.find()[0].notion_url == "https://www.notion.so/KW-01"
     # 같은 CSV 를 다시 가져오면 이메일 없는 담당자도 이름·소속으로 같은 사람으로 본다
     assert target.transfer.apply(source.transfer.export("contacts.csv")).created == 0
 

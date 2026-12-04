@@ -55,8 +55,11 @@ class MeConfig(_Section):
     emails: list[str] = Field(default_factory=list)
 
 
+DEFAULT_PORT = 8790  # 8765 는 기존 workspace_dashboard 가 써서 피한다 (함께 켜도 충돌 없게)
+
+
 class ServerConfig(_Section):
-    port: int = Field(default=8765, ge=1024, le=65535)
+    port: int = Field(default=DEFAULT_PORT, ge=1024, le=65535)
 
 
 class PathsConfig(_Section):

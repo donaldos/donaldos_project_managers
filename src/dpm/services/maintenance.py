@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from dpm.core.clock import file_stamp
 from dpm.domain.maintenance import BackupReport, MigrationReport, RestoreReport
 from dpm.ports.clock import Clock
 from dpm.ports.maintenance import DatabaseAdmin
@@ -46,7 +47,7 @@ class MaintenanceService:
         @recorder.track(BACKUP_JOB)
         def run() -> BackupReport:
             at = self._clock.now()
-            target = (dest_dir or self._backup_dir) / f"dpm-{at:%Y%m%d-%H%M%S}.db"
+            target = (dest_dir or self._backup_dir) / f"dpm-{file_stamp(at)}.db"
             size = self._admin.backup(target)
             return BackupReport(path=target, size_bytes=size, at=at)
 

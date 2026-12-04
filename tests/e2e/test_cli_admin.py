@@ -15,7 +15,7 @@ from dpm.bootstrap import Container
 from dpm.cli import EXIT_ERROR, EXIT_NOT_FOUND, app
 from dpm.core.config import CONFIG_ENV_VAR, PathsConfig, Settings, load_settings
 from dpm.core.config_writer import InitAnswers, render_config, write_config
-from tests.fakes.clock import FixedClock
+from tests.fakes.clock import DEFAULT_STAMP, FixedClock
 from tests.fakes.keyring_backend import MemoryKeyring, keyring_backend
 from tests.fakes.secrets import InMemorySecretStore
 
@@ -86,7 +86,7 @@ def test_init은_기본값으로_설정_파일을_만든다(init_target: Path) -
     s = load_settings(init_target)
     assert s.me.name == "홍길동"
     assert s.me.emails == ["me@x.com", "alias@x.com"]
-    assert (s.server.port, s.ai.provider, s.ai.enabled) == (8765, "none", False)
+    assert (s.server.port, s.ai.provider, s.ai.enabled) == (8790, "none", False)
     assert "dpm doctor" in result.output
     assert "secret set" not in result.output
 
@@ -164,7 +164,7 @@ def test_backup은_백업_폴더에_파일을_만든다(dpm: Callable[..., Resul
     result = dpm("backup")
 
     assert result.exit_code == 0, result.output
-    expected = settings.backup_dir / "dpm-20261203-090000.db"
+    expected = settings.backup_dir / f"dpm-{DEFAULT_STAMP}.db"
     assert expected.is_file()
     assert str(expected) in result.output
 
@@ -173,7 +173,7 @@ def test_restore_확인_후_복원한다(
     dpm: Callable[..., Result], settings: Settings, tmp_path: Path
 ) -> None:
     dpm("backup", "--dest", str(tmp_path / "bk"))
-    backup = tmp_path / "bk" / "dpm-20261203-090000.db"
+    backup = tmp_path / "bk" / f"dpm-{DEFAULT_STAMP}.db"
 
     cancelled = dpm("restore", str(backup), input="n\n")
     done = dpm("restore", str(backup), input="y\n")
@@ -218,7 +218,7 @@ def test_serve는_127_0_0_1에_설정_포트로_띄운다(
     assert (call["factory"], call["host"], call["port"], call["reload"]) == (
         True,
         "127.0.0.1",
-        8765,
+        8790,
         False,
     )
 
@@ -257,7 +257,7 @@ def test_다른_프로그램이_포트를_써도_restore는_막지_않는다(
     dpm("backup", "--dest", str(tmp_path / "bk"))
     port_state["value"] = "other"  # 예: 같은 포트의 다른 로컬 웹앱
 
-    result = dpm("restore", str(tmp_path / "bk" / "dpm-20261203-090000.db"), "--yes")
+    result = dpm("restore", str(tmp_path / "bk" / f"dpm-{DEFAULT_STAMP}.db"), "--yes")
 
     assert result.exit_code == 0, result.output
     assert "복원함" in result.output

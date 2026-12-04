@@ -20,7 +20,7 @@
 | 비밀값 | keyring (Windows 자격 증명 관리자) |
 | CLI | Typer |
 | 주기 작업 | APScheduler (서버 프로세스 안) |
-| 외부 HTTP | httpx |
+| 외부 HTTP | httpx2 (httpx 후속, 테스트 클라이언트도 이것을 씀) |
 | AI | anthropic SDK (선택 설치 `dpm[ai]`), Claude CLI 대체 경로 |
 | 품질 | ruff, mypy, pytest, import-linter, pre-commit |
 
@@ -68,7 +68,7 @@ domain → (아무것도 의존하지 않음)
 
 | 테이블 | 핵심 컬럼 | 비고 |
 |---|---|---|
-| `projects` ✔ | id, code(UNIQUE NOCASE), name, org_id(FK RESTRICT), type, status, priority, start_date/end_date, description, sort_order, archived_at | 코드 변경 자유 · status/priority 는 CHECK (값은 domain enum) |
+| `projects` ✔ | id, code(UNIQUE NOCASE), name, org_id(FK RESTRICT), type, status, priority, start_date/end_date, description, notion_url, sort_order, archived_at | 코드 변경 자유 · status/priority 는 CHECK (값은 domain enum) · notion_url 은 Notion https 주소만(domain 검증, 0006) |
 | `project_traits` ✔ | id, project_id(FK CASCADE), kind(domain/keyword/subject/exclude/folder), value(NOCASE), added_at · UNIQUE(project_id, kind, value) | 분류 규칙 입력 · 이력 entity=project_traits(diff 는 종류별 목록 전후) · 가중치는 2-4 설정 |
 | `organizations` ✔ | id, name(UNIQUE NOCASE), kind(internal/customer/partner/other), note, archived_at | |
 | `organization_domains` ✔ | domain(PK), org_id(FK CASCADE), position | 도메인 하나 = 조직 하나 |
@@ -111,7 +111,7 @@ name = "홍길동"
 emails = ["me@company.com", "me.alias@company.com"]
 
 [server]
-port = 8765
+port = 8790
 
 [paths]                      # 비우면 platformdirs 기본값
 data_dir = ""

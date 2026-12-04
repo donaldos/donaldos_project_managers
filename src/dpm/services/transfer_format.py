@@ -36,8 +36,11 @@ BOM = "﻿"  # 엑셀이 UTF-8 로 열도록
 ARCHIVED_MARK = "Y"
 CONTACT_COLUMNS = ("이름", "이메일", "소속", "직책", "전화", "메모", "보관")
 PROJECT_COLUMNS = (
-    "코드", "이름", "고객사", "유형", "상태", "중요도", "시작일", "종료일", "설명", "보관",
+    "코드", "이름", "고객사", "유형", "상태", "중요도",
+    "시작일", "종료일", "설명", "보관", "Notion",
 )  # fmt: skip
+# Notion 칸이 생기기 전(2026-12-04)에 내보낸 프로젝트 CSV 도 읽는다
+PROJECT_COLUMNS_V1 = PROJECT_COLUMNS[:-1]
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +122,7 @@ def _project_json(
         "start_date": _iso(p.start_date),
         "end_date": _iso(p.end_date),
         "description": p.description,
+        "notion_url": p.notion_url,
         "archived": p.archived,
         "members": [{"contact_id": m.contact_id, "role": m.role.value} for m in members],
         "traits": trait_map,
@@ -154,6 +158,7 @@ def dump_projects_csv(projects: Iterable[Project], org_names: Mapping[str, str])
             _iso(p.end_date) or "",
             p.description,
             ARCHIVED_MARK if p.archived else "",
+            p.notion_url,
         )
         for p in projects
     ]
@@ -306,6 +311,7 @@ def _project_record(r: Reader) -> ProjectRecord:
         start_date=r.text("start_date"),
         end_date=r.text("end_date"),
         description=r.text("description"),
+        notion_url=r.text("notion_url"),
     )
     members = tuple(
         MemberRecord(contact_id=m.text("contact_id"), role=m.text("role"))
@@ -342,8 +348,9 @@ def _load_csv(body: str) -> Bundle:
     data = [(i, row) for i, row in enumerate(rows[1:], start=2) if any(c.strip() for c in row)]
     if header == CONTACT_COLUMNS:
         return Bundle(source="contacts.csv", contacts=tuple(_contact_rows(data)))
-    if header == PROJECT_COLUMNS:
-        return Bundle(source="projects.csv", projects=tuple(_project_rows(data)))
+    if header in (PROJECT_COLUMNS, PROJECT_COLUMNS_V1):
+        rows_ = _project_rows(data, width=len(header))
+        return Bundle(source="projects.csv", projects=tuple(rows_))
     _bad(
         "DPM 에서 내보낸 JSON 또는 CSV 가 아닙니다. CSV 첫 줄은 다음 중 하나여야 합니다: "
         f"{','.join(CONTACT_COLUMNS)} / {','.join(PROJECT_COLUMNS)}"
@@ -365,12 +372,11 @@ def _contact_rows(rows: list[tuple[int, list[str]]]) -> list[ContactRecord]:
     return result
 
 
-def _project_rows(rows: list[tuple[int, list[str]]]) -> list[ProjectRecord]:
+def _project_rows(rows: list[tuple[int, list[str]]], *, width: int) -> list[ProjectRecord]:
     result = []
     for i, row in rows:
-        code, name, org, kind, status, priority, start, end, desc, archived = _cells(
-            row, len(PROJECT_COLUMNS), i
-        )
+        cells = _cells(row, width, i) + [""] * (len(PROJECT_COLUMNS) - width)
+        code, name, org, kind, status, priority, start, end, desc, archived, notion = cells
         draft = ProjectDraft(
             code=code,
             name=name,
@@ -380,6 +386,7 @@ def _project_rows(rows: list[tuple[int, list[str]]]) -> list[ProjectRecord]:
             start_date=start,
             end_date=end,
             description=desc,
+            notion_url=notion,
         )
         result.append(ProjectRecord(draft=draft, org_name=org, archived=_archived(archived, i)))
     return result

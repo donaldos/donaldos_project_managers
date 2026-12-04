@@ -38,7 +38,7 @@ def test_최소_답변으로_유효한_설정을_만든다() -> None:
 
     assert s.me.name == "홍길동"
     assert s.me.emails == []
-    assert s.server.port == 8765
+    assert s.server.port == 8790
     assert s.ai.enabled is False
     assert s.ai.provider == "none"
     assert s.mail.accounts == []

@@ -41,7 +41,7 @@ SECURITY_HEADERS = {
 
 
 def hostname_of(host_header: str) -> str:
-    """'127.0.0.1:8765' → '127.0.0.1'. 소문자로."""
+    """'127.0.0.1:8790' → '127.0.0.1'. 소문자로."""
     return host_header.rsplit(":", 1)[0].lower() if host_header else ""
 
 

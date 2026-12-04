@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
@@ -32,7 +32,7 @@ class Browser:
         assert res.status_code == 200, res.text
         return res.text
 
-    def post(self, url: str, data: dict[str, str] | None = None) -> httpx.Response:
+    def post(self, url: str, data: dict[str, str] | None = None) -> httpx2.Response:
         return self.client.post(
             url,
             data=data or {},
@@ -55,7 +55,7 @@ def browser(container: Container) -> Iterator[Browser]:
         yield Browser(client)
 
 
-def redirect_of(res: httpx.Response) -> str:
+def redirect_of(res: httpx2.Response) -> str:
     assert res.status_code == 200, res.text
     location: str = res.headers["hx-redirect"]
     return location
@@ -130,6 +130,30 @@ def test_검증_오류는_폼_조각으로_돌아온다(browser: Browser) -> Non
     assert "코드를 입력하세요" in html
     assert "종료일이 시작일보다 앞설 수 없습니다" in html
     assert 'value="첫 프로젝트"' in html  # 입력값 유지
+
+
+def test_Notion_링크를_저장하면_상세·목록에서_새_탭으로_열린다(browser: Browser) -> None:
+    assert 'name="notion_url"' in browser.get("/projects/new")
+    url = redirect_of(browser.post("/projects", PROJECT | {"notion_url": "www.notion.so/Plan-01"}))
+
+    link = 'href="https://www.notion.so/Plan-01" target="_blank" rel="noopener noreferrer"'
+    assert link in browser.get(url)
+    assert link in browser.get("/projects")
+    assert 'value="https://www.notion.so/Plan-01"' in browser.get(f"{url}/edit")
+
+    # 지우면 링크도 사라지고 이력에 남는다
+    redirect_of(browser.post(url, PROJECT | {"notion_url": ""}))
+    detail = browser.get(url)
+    assert "Notion 페이지 열기" not in detail
+    assert "Notion 링크" in detail
+
+
+def test_Notion_이_아닌_주소는_폼_오류(browser: Browser) -> None:
+    res = browser.post("/projects", PROJECT | {"notion_url": "javascript:alert(1)"})
+
+    assert "hx-redirect" not in res.headers
+    assert "Notion 페이지 주소를 붙여 넣으세요" in res.text
+    assert "아직 프로젝트가 없습니다" in browser.get("/projects")
 
 
 def test_코드_중복(browser: Browser) -> None:

@@ -80,6 +80,15 @@
     {{ field_error(errors, "description") }}
   </div>
 
+  <div class="field">
+    <label for="notion_url">Notion 링크</label>
+    <input id="notion_url" name="notion_url" type="text" inputmode="url" value="{{ draft.notion_url }}"
+           maxlength="500" placeholder="https://www.notion.so/…" autocomplete="off"
+           {{ invalid(errors, "notion_url") }}>
+    <p class="hint">Notion 에서 페이지의 '링크 복사'로 얻은 주소를 붙여 넣으세요. 상세·목록 화면에서 누르면 새 탭으로 열립니다.</p>
+    {{ field_error(errors, "notion_url") }}
+  </div>
+
   <div class="actions">
     <button type="submit" class="btn btn-primary">저장</button>
     <a class="btn" href="{{ '/projects/' ~ project.id if project else '/projects' }}">취소</a>

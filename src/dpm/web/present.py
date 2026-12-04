@@ -50,6 +50,7 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "start_date": "시작일",
         "end_date": "종료일",
         "description": "설명",
+        "notion_url": "Notion 링크",
         "archived_at": "보관",
     },
     "organization": {

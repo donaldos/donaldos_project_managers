@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import StrEnum
 from typing import ClassVar
+from urllib.parse import urlsplit
 
 from dpm.domain.audit import JsonValue
 from dpm.domain.errors import InvalidInputError, InvalidStateError
@@ -19,6 +20,9 @@ CODE_MAX = 50
 NAME_MAX = 200
 TYPE_MAX = 50
 DESCRIPTION_MAX = 10000
+URL_MAX = 500
+# Notion 페이지 주소로 인정하는 호스트 (하위 도메인 포함 — 예: 회사.notion.site)
+NOTION_HOSTS = ("notion.so", "notion.site", "notion.com")
 
 _CODE_RE = re.compile(r"^\w[\w.-]*$")  # 한글·영숫자·밑줄로 시작, 이후 . - 허용, 공백 없음
 
@@ -68,6 +72,7 @@ class ProjectFields:
     start_date: date | None = None
     end_date: date | None = None
     description: str = ""
+    notion_url: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +88,7 @@ class ProjectDraft:
     start_date: str = ""
     end_date: str = ""
     description: str = ""
+    notion_url: str = ""
 
     @classmethod
     def of(cls, project: Project) -> ProjectDraft:
@@ -97,6 +103,7 @@ class ProjectDraft:
             start_date=_iso_date(project.start_date) or "",
             end_date=_iso_date(project.end_date) or "",
             description=project.description,
+            notion_url=project.notion_url,
         )
 
     def validate(self) -> ProjectFields:
@@ -132,6 +139,12 @@ class ProjectDraft:
         if len(description) > DESCRIPTION_MAX:
             errors["description"] = f"설명은 {DESCRIPTION_MAX}자 이하로 입력하세요"
 
+        try:
+            notion_url = normalize_notion_url(self.notion_url)
+        except ValueError as exc:
+            errors["notion_url"] = str(exc)
+            notion_url = ""
+
         if errors:
             raise InvalidInputError(errors)
         return ProjectFields(
@@ -144,6 +157,7 @@ class ProjectDraft:
             start_date=start,
             end_date=end,
             description=description,
+            notion_url=notion_url,
         )
 
 
@@ -161,6 +175,7 @@ class Project:
     start_date: date | None = None
     end_date: date | None = None
     description: str = ""
+    notion_url: str = ""
     sort_order: int = 0
     archived_at: datetime | None = None
     created_at: datetime
@@ -187,6 +202,7 @@ class Project:
             start_date=fields.start_date,
             end_date=fields.end_date,
             description=fields.description,
+            notion_url=fields.notion_url,
             updated_at=now,
         )
 
@@ -219,8 +235,34 @@ class Project:
             "start_date": _iso_date(self.start_date),
             "end_date": _iso_date(self.end_date),
             "description": self.description,
+            "notion_url": self.notion_url,
             "archived_at": None if self.archived_at is None else self.archived_at.isoformat(),
         }
+
+
+def normalize_notion_url(raw: str) -> str:
+    """Notion 페이지 주소 확인. 빈 값은 '없음'. 'www.notion.so/…' 처럼 https:// 를 빼도 붙여 준다.
+
+    화면에서 링크(href)로 쓰므로 https 이면서 Notion 주소인 것만 받는다
+    (javascript: 등 다른 스킴이나 엉뚱한 사이트가 링크로 들어가지 않게). 틀리면 ValueError.
+    """
+    value = raw.strip()
+    if not value:
+        return ""
+    if "://" not in value:
+        value = "https://" + value
+    if len(value) > URL_MAX:
+        raise ValueError(f"주소는 {URL_MAX}자 이하여야 합니다")
+    if any(ch.isspace() or ord(ch) < 0x20 for ch in value):
+        raise ValueError("주소에 공백이 들어갈 수 없습니다")
+    parts = urlsplit(value)
+    host = (parts.hostname or "").lower()
+    is_notion = any(host == h or host.endswith("." + h) for h in NOTION_HOSTS)
+    if parts.scheme.lower() != "https" or not is_notion:
+        raise ValueError(
+            "Notion 페이지 주소를 붙여 넣으세요 (https://www.notion.so/… 또는 …notion.site/…)"
+        )
+    return value
 
 
 def _iso_date(value: date | None) -> str | None:

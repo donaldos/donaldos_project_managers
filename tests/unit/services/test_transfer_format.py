@@ -88,3 +88,10 @@ def test_프로젝트_CSV_상태·중요도_이름을_값으로() -> None:
     a, b = bundle.projects
     assert (a.draft.status, a.draft.priority, a.org_name) == ("maintenance", "low", "고객")
     assert (b.draft.status, b.draft.priority) == ("끝", "medium")  # 틀린 값은 검증에서 걸린다
+    assert a.draft.notion_url == ""  # Notion 열이 없던 이전 형식
+
+
+def test_프로젝트_CSV_Notion_열() -> None:
+    header = "코드,이름,고객사,유형,상태,중요도,시작일,종료일,설명,보관,Notion\n"
+    bundle = load(header + "A,에이,,,,,,,,,https://www.notion.so/a\n")
+    assert bundle.projects[0].draft.notion_url == "https://www.notion.so/a"

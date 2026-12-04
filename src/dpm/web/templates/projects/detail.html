@@ -33,6 +33,9 @@
   <dt>중요도</dt><dd>{{ badge(project.priority) }}</dd>
   <dt>기간</dt><dd>{{ period(project.start_date, project.end_date) }}</dd>
   <dt>설명</dt><dd class="pre">{{ project.description or "—" }}</dd>
+  <dt>Notion</dt>
+  <dd>{% if project.notion_url %}<a class="ext-link" href="{{ project.notion_url }}" target="_blank" rel="noopener noreferrer">Notion 페이지 열기 ↗</a>
+    <span class="muted small url">{{ project.notion_url }}</span>{% else %}—{% endif %}</dd>
   <dt>등록·수정</dt><dd>{{ project.created_at | local_dt }} · {{ project.updated_at | local_dt }}</dd>
 </dl>
 

@@ -44,7 +44,9 @@
       </td>
       {% endif %}
       <td><a href="/projects/{{ p.id }}">{{ p.code }}</a></td>
-      <td>{{ p.name }}</td>
+      <td>{{ p.name }}{% if p.notion_url %}
+        <a class="ext-link small" href="{{ p.notion_url }}" target="_blank" rel="noopener noreferrer"
+           title="Notion 페이지 열기 (새 탭)" aria-label="{{ p.code }} Notion 페이지 열기">Notion ↗</a>{% endif %}</td>
       <td>{{ org_names.get(p.org_id, "—") if p.org_id else "—" }}</td>
       <td>{{ p.type or "—" }}</td>
       <td>{{ badge(p.status) }}</td>

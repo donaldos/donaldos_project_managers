@@ -130,7 +130,7 @@ def test_저장소의_config_example_toml은_유효하다() -> None:
 def test_빈_파일이면_모두_기본값이다(tmp_path: Path) -> None:
     s = load_settings(write_config(tmp_path, ""))
 
-    assert s.server.port == 8765
+    assert s.server.port == 8790
     assert s.mail.accounts == []
     assert s.ai.enabled is True
     assert s.data_dir == user_data_path("dpm", appauthor=False)

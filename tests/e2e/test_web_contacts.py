@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
@@ -30,7 +30,7 @@ class Browser:
         assert res.status_code == 200, res.text
         return res.text
 
-    def post(self, url: str, data: dict[str, str] | None = None) -> httpx.Response:
+    def post(self, url: str, data: dict[str, str] | None = None) -> httpx2.Response:
         return self.client.post(
             url,
             data=data or {},

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from dpm.core.clock import file_stamp
+
 DEFAULT_NOW = datetime(2026, 12, 3, 9, 0, 0, tzinfo=UTC)
+DEFAULT_STAMP = file_stamp(DEFAULT_NOW)  # 파일 이름의 시각 (이 PC 의 현지 시각)
 
 
 class FixedClock:

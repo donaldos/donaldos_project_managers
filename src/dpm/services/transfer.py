@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Literal
 
+from dpm.core.clock import file_stamp
 from dpm.core.ids import IdFactory, new_id
 from dpm.domain.transfer import ImportReport
 from dpm.ports.clock import Clock
@@ -56,7 +57,7 @@ class TransferService:
 
     def export_filename(self, kind: ExportKind) -> str:
         """예: dpm-export-20261204-0930.json, dpm-contacts-20261204-0930.csv (현지 시각)."""
-        stamp = self._clock.now().astimezone().strftime("%Y%m%d-%H%M")
+        stamp = file_stamp(self._clock.now(), seconds=False)
         if kind == "json":
             return f"dpm-export-{stamp}.json"
         return f"dpm-{kind.removesuffix('.csv')}-{stamp}.csv"

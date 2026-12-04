@@ -130,6 +130,8 @@ h2 { font-size: 1.1rem; margin: 2rem 0 .75rem; }
 .form-inline .hint { grid-column: 1 / -1; }
 .form-inline .trait-hints { margin: 0; padding-left: 1rem; }
 .small { font-size: .8rem; font-weight: normal; }
+.ext-link { white-space: nowrap; }
+.url { display: block; word-break: break-all; }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
 .chip { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .5rem;
   background: var(--bg); border: 1px solid var(--line); border-radius: 999px; font-size: .85rem; }

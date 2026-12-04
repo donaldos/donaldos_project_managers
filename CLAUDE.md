@@ -10,9 +10,10 @@
 ## 명령어 (Windows PowerShell 기준)
 
 ```powershell
+winget install astral-sh.uv       # uv 가 없을 때 (최초 1회)
 uv sync --all-extras              # 의존성 설치
 uv run dpm init                   # 설정 파일 생성 마법사 (최초 1회)
-uv run dpm serve --reload         # 개발 서버 http://127.0.0.1:8765
+uv run dpm serve --reload         # 개발 서버 http://127.0.0.1:8790
 uv run dpm doctor                 # 설정·DB·비밀값·외부 연결 점검
 uv run dpm export ; uv run dpm import <파일>   # 프로젝트·담당자 내보내기·가져오기 (ADR 0007)
 uv run pytest                     # 전체 테스트 (빠른 것만: -m "not slow")

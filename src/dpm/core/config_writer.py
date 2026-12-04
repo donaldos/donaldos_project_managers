@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from dpm.core.config import AIConfig, Settings
+from dpm.core.config import DEFAULT_PORT, AIConfig, Settings
 from dpm.core.errors import ConfigError
 
 AIProvider = Literal["anthropic", "claude_cli", "none"]
@@ -53,7 +53,7 @@ class MailAccountAnswers:
 class InitAnswers:
     name: str
     emails: list[str] = field(default_factory=list)
-    port: int = 8765
+    port: int = DEFAULT_PORT
     ai_provider: AIProvider = "none"
     mail_account: MailAccountAnswers | None = None
 

@@ -242,6 +242,7 @@ def _fill_project(row: ProjectRow, p: Project) -> None:
     row.start_date = p.start_date
     row.end_date = p.end_date
     row.description = p.description
+    row.notion_url = p.notion_url
     row.sort_order = p.sort_order
     row.archived_at = p.archived_at
     row.updated_at = p.updated_at
@@ -281,6 +282,7 @@ def _project(row: ProjectRow) -> Project:
         start_date=row.start_date,
         end_date=row.end_date,
         description=row.description,
+        notion_url=row.notion_url,
         sort_order=row.sort_order,
         archived_at=row.archived_at,
         created_at=row.created_at,

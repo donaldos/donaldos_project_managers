@@ -18,6 +18,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, Engine, inspect
 from sqlalchemy.exc import SQLAlchemyError
 
+from dpm.core.clock import file_stamp
 from dpm.core.errors import MigrationError
 from dpm.domain.maintenance import MigrationReport
 
@@ -64,7 +65,7 @@ def snapshot(
 ) -> Path:
     """SQLite 백업 API 로 일관된 사본을 만든다 (WAL 내용 포함)."""
     snapshot_dir.mkdir(parents=True, exist_ok=True)
-    target = snapshot_dir / f"{prefix}{now:%Y%m%d-%H%M%S}-{label}.db"
+    target = snapshot_dir / f"{prefix}{file_stamp(now)}-{label}.db"
     src = sqlite3.connect(db_path)
     try:
         dst = sqlite3.connect(target)

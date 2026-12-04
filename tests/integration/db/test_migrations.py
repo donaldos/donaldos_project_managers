@@ -22,8 +22,9 @@ from dpm.adapters.db.migrations import (
     upgrade_to_head,
 )
 from dpm.adapters.db.models import Base
+from dpm.core.clock import file_stamp
 from dpm.core.errors import MigrationError
-from tests.fakes.clock import FixedClock
+from tests.fakes.clock import DEFAULT_STAMP, FixedClock
 
 APP_TABLES = {
     "app_meta",
@@ -187,6 +188,31 @@ def test_0005_특성_제약조건과_프로젝트_삭제시_함께_삭제(engine
         assert conn.execute(text("SELECT count(*) FROM project_traits")).scalar() == 0
 
 
+def test_0006_기존_프로젝트는_빈_Notion_링크로_남고_내리면_열만_사라진다(
+    raw_engine: Engine,
+) -> None:
+    alembic(raw_engine, "upgrade", "0005")
+    now = "'2026-12-04 00:00:00'"
+    with raw_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO projects (id, code, name, type, status, priority, description, "
+                f"sort_order, created_at, updated_at) VALUES ('p1', 'P', 'n', '', 'active', "
+                f"'medium', '', 0, {now}, {now})"
+            )
+        )
+
+    alembic(raw_engine, "upgrade", "0006")
+    with raw_engine.connect() as conn:
+        assert conn.execute(text("SELECT notion_url FROM projects")).scalar() == ""
+
+    alembic(raw_engine, "downgrade", "0005")
+    columns = {c["name"] for c in inspect(raw_engine).get_columns("projects")}
+    assert "notion_url" not in columns
+    with raw_engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM projects")).scalar() == 1
+
+
 # ---------------------------------------------------------------- 스냅샷
 
 
@@ -207,7 +233,7 @@ def test_마이그레이션_전에_스냅샷을_만든다(
 
     assert isinstance(snap, Path)
     assert snap.parent == snapshot_dir
-    assert snap.name == f"{SNAPSHOT_PREFIX}20261203-090000-base.db"
+    assert snap.name == f"{SNAPSHOT_PREFIX}{DEFAULT_STAMP}-base.db"
     with sqlite3.connect(snap) as conn:
         assert conn.execute("SELECT v FROM legacy_note").fetchall() == [("지켜야 할 데이터",)]
         snap_tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
@@ -265,4 +291,4 @@ def test_스냅샷_이름에_가짜_시계_시각이_들어간다(
     snap = upgrade_to_head(old_db_with_data, snapshot_dir=snapshot_dir, now=later).snapshot
 
     assert snap is not None
-    assert "20261203-140700" in snap.name
+    assert file_stamp(later) in snap.name

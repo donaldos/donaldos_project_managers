@@ -16,7 +16,7 @@ name = "홍길동"
 emails = ["me@company.com", "me.alias@company.com"]   # 내 회신 감지에 사용 (별칭 포함)
 
 [server]
-port = 8765                  # 서버는 항상 127.0.0.1 에만 바인딩된다
+port = 8790                  # 서버는 항상 127.0.0.1 에만 바인딩된다
 
 [paths]                      # 비우면 기본값 (사용자 데이터 폴더, 백업은 그 아래 backups/)
 data_dir = ""

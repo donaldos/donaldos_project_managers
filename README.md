@@ -8,7 +8,7 @@
 uv tool install "git+https://github.com/<owner>/donaldos_project_managers"
 dpm init        # 설정 파일 생성 (이름, 내 메일 주소, 메일 계정)
 dpm secret set mail:회사
-dpm serve       # http://127.0.0.1:8765
+dpm serve       # http://127.0.0.1:8790
 ```
 
 개발자용 안내는 `CLAUDE.md`, 계획은 `docs/ROADMAP.md`, 구조는 `docs/ARCHITECTURE.md`를 보세요.

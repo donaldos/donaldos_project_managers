@@ -13,7 +13,7 @@ from dpm.adapters.db.migrations import head_revision
 from dpm.adapters.db.uow import SqlAlchemyUnitOfWorkFactory
 from dpm.core.errors import DatabaseError
 from dpm.services.maintenance import BACKUP_JOB, LAST_BACKUP_KEY, MaintenanceService
-from tests.fakes.clock import FixedClock
+from tests.fakes.clock import DEFAULT_STAMP, FixedClock
 
 
 @pytest.fixture
@@ -120,7 +120,7 @@ def test_복원하면_현재_DB를_남기고_백업_내용으로_바뀐다(
     safety = admin.restore(backup, safety_dir=tmp_path / "pre-restore", now=clock.now())
 
     assert safety is not None
-    assert safety.name == f"{PRE_RESTORE_PREFIX}20261203-090000-{head_revision()}.db"
+    assert safety.name == f"{PRE_RESTORE_PREFIX}{DEFAULT_STAMP}-{head_revision()}.db"
     with sqlite3.connect(safety) as conn:
         assert conn.execute("SELECT value FROM app_meta").fetchall() == [("최근",)]
     assert get(uow_factory, "v") == "옛날"
@@ -166,7 +166,7 @@ def test_백업_서비스는_job_runs와_마지막_백업_시각을_기록한다
 
     report = service.backup()
 
-    assert report.path == tmp_path / "backups" / "dpm-20261203-090000.db"
+    assert report.path == tmp_path / "backups" / f"dpm-{DEFAULT_STAMP}.db"
     assert Path(report.path).is_file()
     assert get(uow_factory, LAST_BACKUP_KEY) == clock.now().isoformat()
     with uow_factory() as uow:

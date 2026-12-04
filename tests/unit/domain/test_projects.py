@@ -7,7 +7,13 @@ from datetime import date
 import pytest
 
 from dpm.domain.errors import InvalidInputError, InvalidStateError
-from dpm.domain.projects import Priority, Project, ProjectDraft, ProjectStatus
+from dpm.domain.projects import (
+    Priority,
+    Project,
+    ProjectDraft,
+    ProjectStatus,
+    normalize_notion_url,
+)
 from tests.fakes.clock import DEFAULT_NOW
 
 NOW = DEFAULT_NOW
@@ -113,3 +119,49 @@ def test_이력_필드는_JSON_값이고_정렬_순서는_뺀다() -> None:
     assert fields["status"] == "active"
     assert "sort_order" not in fields
     assert Project.AUDIT_ENTITY == "project"
+
+
+# ---------------------------------------------------------------- Notion 링크
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("", ""),
+        ("  https://www.notion.so/My-Page-0123abcd  ", "https://www.notion.so/My-Page-0123abcd"),
+        ("www.notion.so/My-Page-0123", "https://www.notion.so/My-Page-0123"),  # https:// 생략
+        ("https://acme.notion.site/Page-1?pvs=4", "https://acme.notion.site/Page-1?pvs=4"),
+        ("https://notion.com/x", "https://notion.com/x"),
+        ("HTTPS://WWW.NOTION.SO/x", "HTTPS://WWW.NOTION.SO/x"),
+    ],
+)
+def test_Notion_링크_허용(raw: str, expected: str) -> None:
+    assert normalize_notion_url(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "javascript:alert(1)",  # 링크로 쓰이므로 다른 스킴은 막는다
+        "http://www.notion.so/x",  # https 만
+        "https://evil.example/notion.so",
+        "https://notion.so.evil.example/x",
+        "https://evilnotion.so/x",
+        "https://www.notion.so/a b",
+        "https://www.notion.so/" + "a" * 500,
+    ],
+)
+def test_Notion_링크_거부(raw: str) -> None:
+    with pytest.raises(ValueError):
+        normalize_notion_url(raw)
+
+
+def test_Notion_링크는_폼_검증·수정_폼·이력에_들어간다() -> None:
+    with pytest.raises(InvalidInputError) as exc:
+        ProjectDraft(code="P", name="n", notion_url="https://example.com").validate()
+    assert "Notion" in exc.value.errors["notion_url"]
+
+    project = make(notion_url="www.notion.so/abc")
+    assert project.notion_url == "https://www.notion.so/abc"
+    assert ProjectDraft.of(project).notion_url == "https://www.notion.so/abc"
+    assert project.audit_fields()["notion_url"] == "https://www.notion.so/abc"

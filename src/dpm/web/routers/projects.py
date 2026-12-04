@@ -161,6 +161,7 @@ def _draft(form: dict[str, str]) -> ProjectDraft:
         start_date=form.get("start_date", ""),
         end_date=form.get("end_date", ""),
         description=form.get("description", ""),
+        notion_url=form.get("notion_url", ""),
     )
 
 
