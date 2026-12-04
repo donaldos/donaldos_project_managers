@@ -20,6 +20,7 @@ from dpm.ports.repositories import (
     ProfileRepository,
     ProjectMemberRepository,
     ProjectRepository,
+    ProjectTraitRepository,
 )
 
 
@@ -44,6 +45,9 @@ class UnitOfWork(Protocol):
 
     @property
     def members(self) -> ProjectMemberRepository: ...
+
+    @property
+    def traits(self) -> ProjectTraitRepository: ...
 
     @property
     def profile(self) -> ProfileRepository: ...

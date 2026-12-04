@@ -16,6 +16,7 @@ from dpm.domain.members import ProjectMember
 from dpm.domain.organizations import Organization
 from dpm.domain.profile import Profile
 from dpm.domain.projects import Project, ProjectStatus
+from dpm.domain.traits import ProjectTrait, TraitKind
 
 
 class AppMetaRepository(Protocol):
@@ -174,5 +175,19 @@ class ProjectMemberRepository(Protocol):
         ...
 
     def for_contact(self, contact_id: str) -> list[ProjectMember]:
+        """추가한 순."""
+        ...
+
+
+class ProjectTraitRepository(Protocol):
+    """키는 (project_id, kind, value) — value 는 대소문자 무시. 프로젝트를 지우면 함께 지워진다."""
+
+    def add(self, trait: ProjectTrait) -> None: ...
+
+    def delete(self, project_id: str, kind: TraitKind, value: str) -> None:
+        """value 는 대소문자 무시. 없으면 LookupError."""
+        ...
+
+    def for_project(self, project_id: str) -> list[ProjectTrait]:
         """추가한 순."""
         ...

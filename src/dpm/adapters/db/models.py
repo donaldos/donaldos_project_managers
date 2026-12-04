@@ -9,13 +9,24 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, CheckConstraint, Date, ForeignKey, Index, MetaData, String, Text
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    Date,
+    ForeignKey,
+    Index,
+    MetaData,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from dpm.adapters.db.types import UTCDateTime
 from dpm.domain.members import ProjectRole
 from dpm.domain.organizations import OrgKind
 from dpm.domain.projects import Priority, ProjectStatus
+from dpm.domain.traits import TraitKind
 
 # 제약 조건 이름을 고정해야 SQLite batch 마이그레이션에서 다시 찾을 수 있다
 NAMING_CONVENTION = {
@@ -155,6 +166,22 @@ class ProjectMemberRow(Base):
         ForeignKey("contacts.id", ondelete="RESTRICT"), primary_key=True, index=True
     )
     role: Mapped[str] = mapped_column(String(20))
+    added_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
+class ProjectTraitRow(Base):
+    """프로젝트 특성 한 줄 (종류 + 값). 같은 프로젝트·종류에서 값은 대소문자 무시로 하나."""
+
+    __tablename__ = "project_traits"
+    __table_args__ = (
+        CheckConstraint(_one_of("kind", [k.value for k in TraitKind]), name="kind"),
+        UniqueConstraint("project_id", "kind", "value"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(20))
+    value: Mapped[str] = mapped_column(String(200, collation="NOCASE"))
     added_at: Mapped[datetime] = mapped_column(UTCDateTime())
 
 

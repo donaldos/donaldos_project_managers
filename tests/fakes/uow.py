@@ -19,6 +19,7 @@ from dpm.domain.members import ProjectMember
 from dpm.domain.organizations import Organization
 from dpm.domain.profile import Profile
 from dpm.domain.projects import Project, ProjectStatus
+from dpm.domain.traits import ProjectTrait, TraitKind
 
 
 @dataclass
@@ -30,6 +31,7 @@ class MemoryStore:
     projects: dict[str, Project] = field(default_factory=dict)
     contacts: dict[str, Contact] = field(default_factory=dict)
     members: dict[tuple[str, str], ProjectMember] = field(default_factory=dict)
+    traits: list[ProjectTrait] = field(default_factory=list)
     profile: Profile | None = None
     commits: int = 0
 
@@ -42,6 +44,7 @@ class MemoryStore:
             projects=dict(self.projects),
             contacts=dict(self.contacts),
             members=dict(self.members),
+            traits=list(self.traits),
             profile=self.profile,
             commits=self.commits,
         )
@@ -157,6 +160,7 @@ class MemoryProjects:
         del self._s.projects[project_id]
         for key in [k for k in self._s.members if k[0] == project_id]:  # DB 의 ON DELETE CASCADE
             del self._s.members[key]
+        self._s.traits = [t for t in self._s.traits if t.project_id != project_id]
 
     def get(self, project_id: str) -> Project | None:
         return self._s.projects.get(project_id)
@@ -266,6 +270,35 @@ class MemoryMembers:
         return sorted(found, key=lambda m: (m.added_at, m.project_id))
 
 
+class MemoryTraits:
+    def __init__(self, s: MemoryStore) -> None:
+        self._s = s
+
+    def _find(self, project_id: str, kind: TraitKind, value: str) -> ProjectTrait | None:
+        return next(
+            (
+                t
+                for t in self._s.traits
+                if (t.project_id, t.kind) == (project_id, kind) and t.value.lower() == value.lower()
+            ),
+            None,
+        )
+
+    def add(self, trait: ProjectTrait) -> None:
+        if self._find(trait.project_id, trait.kind, trait.value) is not None:
+            raise ValueError(f"중복 특성: {trait}")
+        self._s.traits.append(trait)
+
+    def delete(self, project_id: str, kind: TraitKind, value: str) -> None:
+        found = self._find(project_id, kind, value)
+        if found is None:
+            raise LookupError(value)
+        self._s.traits.remove(found)
+
+    def for_project(self, project_id: str) -> list[ProjectTrait]:
+        return [t for t in self._s.traits if t.project_id == project_id]
+
+
 class MemoryProfile:
     def __init__(self, s: MemoryStore) -> None:
         self._s = s
@@ -292,6 +325,7 @@ class MemoryUnitOfWork:
         self.projects = MemoryProjects(work)
         self.contacts = MemoryContacts(work)
         self.members = MemoryMembers(work)
+        self.traits = MemoryTraits(work)
         self.profile = MemoryProfile(work)
 
     def __enter__(self) -> Self:

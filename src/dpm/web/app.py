@@ -25,6 +25,7 @@ from dpm.services.members import ProjectMemberService
 from dpm.services.organizations import OrganizationService
 from dpm.services.profile import ProfileService
 from dpm.services.projects import ProjectService
+from dpm.services.traits import ProjectTraitService
 from dpm.web import present
 from dpm.web.deps import render
 from dpm.web.routers import (
@@ -36,6 +37,7 @@ from dpm.web.routers import (
     pages,
     profile,
     projects,
+    traits,
 )
 from dpm.web.security import CsrfMiddleware, LocalHostGuard, SecurityHeadersMiddleware
 
@@ -56,6 +58,8 @@ class WebServices(Protocol):
     def contacts(self) -> ContactService: ...
 
     def members(self) -> ProjectMemberService: ...
+
+    def traits(self) -> ProjectTraitService: ...
 
     def profile(self) -> ProfileService: ...
 
@@ -128,6 +132,7 @@ def create_app(services: WebServices, *, lifecycle: Sequence[Lifecycle] = ()) ->
     app.include_router(pages.router)
     app.include_router(projects.router)
     app.include_router(members.router)
+    app.include_router(traits.router)
     app.include_router(organizations.router)
     app.include_router(contacts.router)
     app.include_router(history.router)

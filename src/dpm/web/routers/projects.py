@@ -14,8 +14,10 @@ from dpm.core.errors import DpmError
 from dpm.domain.errors import DomainError, InvalidInputError
 from dpm.domain.members import ProjectMember
 from dpm.domain.projects import Priority, Project, ProjectDraft, ProjectStatus
+from dpm.domain.traits import ProjectTraits
 from dpm.web.deps import FormData, flash, hx_redirect, hx_refresh, render, services
 from dpm.web.routers.members import members_context
+from dpm.web.routers.traits import traits_context
 
 router = APIRouter(prefix="/projects")
 
@@ -64,7 +66,10 @@ def detail(request: Request, project_id: str) -> HTMLResponse:
     project = svc.projects().get(project_id)
     org_names = _org_names(request)
     contact_names = {c.id: c.name for c in svc.contacts().find(archived=None)}
-    history = svc.audit().history_of(project.id, [Project.AUDIT_ENTITY, ProjectMember.AUDIT_ENTITY])
+    history = svc.audit().history_of(
+        project.id,
+        [Project.AUDIT_ENTITY, ProjectMember.AUDIT_ENTITY, ProjectTraits.AUDIT_ENTITY],
+    )
     return render(
         request,
         "projects/detail.html",
@@ -75,7 +80,8 @@ def detail(request: Request, project_id: str) -> HTMLResponse:
             "names": org_names | contact_names,
             "history": history,
         }
-        | members_context(request, project),
+        | members_context(request, project)
+        | traits_context(request, project),
     )
 
 

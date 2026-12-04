@@ -128,6 +128,16 @@ h2 { font-size: 1.1rem; margin: 2rem 0 .75rem; }
 .danger-zone { border-color: var(--danger); }
 .form-inline { grid-template-columns: minmax(14rem, 2fr) minmax(10rem, 1fr) auto; align-items: end; margin-top: 1rem; }
 .form-inline .hint { grid-column: 1 / -1; }
+.form-inline .trait-hints { margin: 0; padding-left: 1rem; }
+.small { font-size: .8rem; font-weight: normal; }
+.chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.chip { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .5rem;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 999px; font-size: .85rem; }
+.chip-code span:first-child { font-family: ui-monospace, Consolas, monospace; }
+.chip-exclude { border-color: var(--danger); }
+.chip-auto { border-style: dashed; }
+.chip-remove { padding: 0 .2rem; border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; }
+.chip-remove:hover { color: var(--danger); }
 .table select { font: inherit; padding: .2rem .4rem; color: var(--text); background: var(--bg);
   border: 1px solid var(--line); border-radius: var(--radius); }
 

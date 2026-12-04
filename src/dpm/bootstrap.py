@@ -43,6 +43,7 @@ from dpm.services.organizations import OrganizationService
 from dpm.services.profile import ProfileService
 from dpm.services.projects import ProjectService
 from dpm.services.secrets import SecretService
+from dpm.services.traits import ProjectTraitService
 from dpm.web.app import Lifecycle, create_app
 from dpm.worker.jobs import default_jobs
 from dpm.worker.scheduler import JobScheduler
@@ -144,6 +145,9 @@ class Container:
 
     def members(self) -> ProjectMemberService:
         return ProjectMemberService(self.uow_factory(), self.clock())
+
+    def traits(self) -> ProjectTraitService:
+        return ProjectTraitService(self.uow_factory(), self.clock())
 
     def profile(self) -> ProfileService:
         me = self.settings().me  # 저장 전 초기값 (ADR 0006)

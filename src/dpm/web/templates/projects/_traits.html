@@ -1,0 +1,59 @@
+{% from "_macros.html" import field_error, invalid %}
+{# 프로젝트 특성 영역. 추가·제거 요청은 이 영역 전체를 다시 받아 바꿔 끼운다. #}
+<section id="traits">
+  <h2>특성 <span class="muted small">메일 자동 분류(2단계)에 쓰는 단서</span></h2>
+  <dl class="props traits">
+    {% for kind, values in trait_rows %}
+    <dt>{{ kind.label }}</dt>
+    <dd>
+      <ul class="chips">
+        {% for v in values %}
+        <li class="chip{% if kind.value == 'subject' or kind.value == 'folder' %} chip-code{% endif %}{% if kind.value == 'exclude' %} chip-exclude{% endif %}">
+          <span>{{ v }}</span>
+          {% if not project.archived %}
+          <button type="button" class="chip-remove" aria-label="{{ kind.label }} {{ v }} 빼기"
+                  hx-post="/projects/{{ project.id }}/traits/remove"
+                  hx-vals='{{ {"kind": kind.value, "value": v} | tojson }}'
+                  hx-target="#traits" hx-swap="outerHTML">×</button>
+          {% endif %}
+        </li>
+        {% endfor %}
+        {% if kind.value == 'domain' %}
+        {% for a in auto_domains %}
+        <li class="chip chip-auto" title="{{ a.org_name }} 조직의 메일 도메인 — 조직 화면에서 바꿉니다">
+          <span>{{ a.domain }}</span> <span class="muted">자동 · {{ a.org_name }}</span>
+        </li>
+        {% endfor %}
+        {% if not values and not auto_domains %}<li class="muted">—</li>{% endif %}
+        {% elif not values %}<li class="muted">—</li>{% endif %}
+      </ul>
+    </dd>
+    {% endfor %}
+  </dl>
+
+  {% if not project.archived %}
+  <form class="form form-inline" hx-post="/projects/{{ project.id }}/traits"
+        hx-target="#traits" hx-swap="outerHTML">
+    <div class="field">
+      <label for="trait-kind">종류</label>
+      <select id="trait-kind" name="kind" {{ invalid(trait_errors, "kind") }}>
+        {% for k in trait_kinds %}
+        <option value="{{ k.value }}" {% if trait_form.get('kind') == k.value %}selected{% endif %}>{{ k.label }}</option>
+        {% endfor %}
+      </select>
+      {{ field_error(trait_errors, "kind") }}
+    </div>
+    <div class="field">
+      <label for="trait-value">값</label>
+      <input id="trait-value" name="value" autocomplete="off" required
+             value="{{ trait_form.get('value', '') }}" placeholder="여러 개는 쉼표로 (제목 패턴·폴더 제외)"
+             {{ invalid(trait_errors, "value") }}>
+      {{ field_error(trait_errors, "value") }}
+    </div>
+    <div class="actions"><button type="submit" class="btn btn-primary">추가</button></div>
+    <ul class="hint trait-hints">
+      {% for k in trait_kinds %}<li><b>{{ k.label }}</b> — {{ k.hint }}</li>{% endfor %}
+    </ul>
+  </form>
+  {% endif %}
+</section>

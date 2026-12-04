@@ -19,6 +19,7 @@ from dpm.adapters.db.repositories import (
     SqlOrganizationRepository,
     SqlProjectRepository,
 )
+from dpm.adapters.db.traits import SqlProjectTraitRepository
 from dpm.core.errors import DatabaseError
 
 
@@ -32,6 +33,7 @@ class SqlAlchemyUnitOfWork:
     projects: SqlProjectRepository
     contacts: SqlContactRepository
     members: SqlProjectMemberRepository
+    traits: SqlProjectTraitRepository
     profile: SqlProfileRepository
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
@@ -50,6 +52,7 @@ class SqlAlchemyUnitOfWork:
         self.projects = SqlProjectRepository(session)
         self.contacts = SqlContactRepository(session)
         self.members = SqlProjectMemberRepository(session)
+        self.traits = SqlProjectTraitRepository(session)
         self.profile = SqlProfileRepository(session)
         return self
 

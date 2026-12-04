@@ -35,6 +35,7 @@ APP_TABLES = {
     "contacts",
     "contact_emails",
     "project_members",
+    "project_traits",
 }
 
 
@@ -153,6 +154,37 @@ def test_0002_제약조건이_잘못된_값을_막는다(engine: Engine) -> None
     for sql in bad:
         with pytest.raises(IntegrityError), engine.begin() as conn:
             conn.execute(text(sql))
+
+
+def test_0005_특성_제약조건과_프로젝트_삭제시_함께_삭제(engine: Engine) -> None:
+    now = "'2026-12-04 00:00:00'"
+    trait = (
+        "INSERT INTO project_traits (project_id, kind, value, added_at) "
+        "VALUES ('{p}', '{k}', '{v}', {now})"
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO projects (id, code, name, type, status, priority, description, "
+                f"sort_order, created_at, updated_at) VALUES ('p1', 'P', 'n', '', 'active', "
+                f"'medium', '', 0, {now}, {now})"
+            )
+        )
+        conn.execute(text(trait.format(p="p1", k="keyword", v="AICC", now=now)))
+
+    bad = [
+        trait.format(p="p1", k="keyword", v="aicc", now=now),  # 대소문자만 다름
+        trait.format(p="p1", k="weight", v="x", now=now),  # 종류 값
+        trait.format(p="nope", k="keyword", v="x", now=now),  # 없는 프로젝트
+    ]
+    for sql in bad:
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(sql))
+
+    with engine.begin() as conn:
+        conn.execute(text(trait.format(p="p1", k="exclude", v="AICC", now=now)))  # 종류가 다르면 OK
+        conn.execute(text("DELETE FROM projects WHERE id = 'p1'"))
+        assert conn.execute(text("SELECT count(*) FROM project_traits")).scalar() == 0
 
 
 # ---------------------------------------------------------------- 스냅샷

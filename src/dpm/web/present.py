@@ -14,16 +14,19 @@ from dpm.domain.audit import AuditAction, AuditEntry
 from dpm.domain.members import ProjectMember, ProjectRole
 from dpm.domain.organizations import OrgKind
 from dpm.domain.projects import Priority, ProjectStatus
+from dpm.domain.traits import ProjectTraits, TraitKind
 
 EMPTY = "—"
 LONG_TEXT = 80
 
 MEMBER_ENTITY = ProjectMember.AUDIT_ENTITY
+TRAITS_ENTITY = ProjectTraits.AUDIT_ENTITY
 ENTITY_LABELS = {
     "project": "프로젝트",
     "organization": "조직",
     "contact": "담당자",
     MEMBER_ENTITY: "프로젝트 멤버",
+    TRAITS_ENTITY: "프로젝트 특성",
     "profile": "내 프로필",
 }
 ENTITY_URLS = {
@@ -31,10 +34,12 @@ ENTITY_URLS = {
     "organization": "/organizations/{id}",
     "contact": "/contacts/{id}",
     MEMBER_ENTITY: "/projects/{id}",
+    TRAITS_ENTITY: "/projects/{id}",
     "profile": "/profile",
 }
 
 FIELD_LABELS: dict[str, dict[str, str]] = {
+    TRAITS_ENTITY: {k.value: k.label for k in TraitKind},
     "project": {
         "code": "코드",
         "name": "이름",

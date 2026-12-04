@@ -25,6 +25,7 @@ def history(request: Request, entity: str = "") -> HTMLResponse:
     titles = {("organization", o.id): o.name for o in orgs}
     titles |= {("project", p.id): f"{p.code} · {p.name}" for p in projects}
     titles |= {("project_member", p.id): f"{p.code} · {p.name}" for p in projects}
+    titles |= {("project_traits", p.id): f"{p.code} · {p.name}" for p in projects}
     contacts = svc.contacts().find(archived=None)
     titles[("profile", "me")] = "내 프로필"
     titles |= {("contact", c.id): c.name for c in contacts}
