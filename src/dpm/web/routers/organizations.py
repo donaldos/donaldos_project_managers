@@ -53,6 +53,7 @@ def detail(request: Request, org_id: str) -> HTMLResponse:
             "page": "organizations",
             "org": org,
             "projects": svc.projects().find(archived=None, org_id=org.id),
+            "contacts": svc.contacts().find(archived=None, org_id=org.id),
             "history": svc.audit().history(Organization.AUDIT_ENTITY, org.id),
         },
     )

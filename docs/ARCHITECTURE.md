@@ -72,8 +72,8 @@ domain → (아무것도 의존하지 않음)
 | `project_profiles` | project_id, domains, keywords, title_patterns, excludes, weights | 분류 규칙 입력 |
 | `organizations` ✔ | id, name(UNIQUE NOCASE), kind(internal/customer/partner/other), note, archived_at | |
 | `organization_domains` ✔ | domain(PK), org_id(FK CASCADE), position | 도메인 하나 = 조직 하나 |
-| `contacts` | id, name, org_id, title, note | |
-| `contact_emails` | contact_id, email | 1:N |
+| `contacts` ✔ | id, name(NOCASE, 동명이인 허용), org_id(FK RESTRICT), title, phone, note, archived_at | 소속 구분은 조직의 kind |
+| `contact_emails` ✔ | email(PK, 소문자), contact_id(FK CASCADE), position(0 = 대표) | 주소 하나 = 담당자 하나 |
 | `project_members` | project_id, contact_id, role | |
 | `mail_accounts` | id, kind(imap/gmail), host, user, folders, last_uid | 비밀번호는 keyring |
 | `mails` | id, account_id, message_id, thread_id, direction(in/out), from, to, cc, sent_at, subject, summary, notes, deleted_at | 본문 미저장 |

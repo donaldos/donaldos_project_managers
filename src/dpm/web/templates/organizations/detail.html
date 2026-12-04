@@ -47,6 +47,22 @@
 </section>
 
 <section>
+  <h2>소속 담당자</h2>
+  {% if contacts %}
+  <ul class="plain">
+    {% for c in contacts %}
+    <li><a href="/contacts/{{ c.id }}">{{ c.name }}</a>
+      {% if c.title %}<span class="muted">{{ c.title }}</span>{% endif %}
+      {% if c.primary_email %}· {{ c.primary_email }}{% endif %}
+      {% if c.archived %}<span class="muted">(보관됨)</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">소속 담당자가 없습니다. <a href="/contacts/new">담당자 등록</a></p>
+  {% endif %}
+</section>
+
+<section>
   <h2>변경 이력</h2>
   {{ history_table(history, {}) }}
 </section>

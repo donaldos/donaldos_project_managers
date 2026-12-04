@@ -17,8 +17,12 @@ from dpm.domain.projects import Priority, ProjectStatus
 EMPTY = "—"
 LONG_TEXT = 80
 
-ENTITY_LABELS = {"project": "프로젝트", "organization": "조직"}
-ENTITY_URLS = {"project": "/projects/{id}", "organization": "/organizations/{id}"}
+ENTITY_LABELS = {"project": "프로젝트", "organization": "조직", "contact": "담당자"}
+ENTITY_URLS = {
+    "project": "/projects/{id}",
+    "organization": "/organizations/{id}",
+    "contact": "/contacts/{id}",
+}
 
 FIELD_LABELS: dict[str, dict[str, str]] = {
     "project": {
@@ -37,6 +41,15 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "name": "이름",
         "kind": "구분",
         "domains": "메일 도메인",
+        "note": "메모",
+        "archived_at": "보관",
+    },
+    "contact": {
+        "name": "이름",
+        "emails": "이메일",
+        "org_id": "소속",
+        "title": "직책",
+        "phone": "전화",
         "note": "메모",
         "archived_at": "보관",
     },

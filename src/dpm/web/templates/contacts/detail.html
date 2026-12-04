@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, history_table %}
+
+{% block title %}{{ contact.name }}{% endblock %}
+
+{% block content %}
+<section class="page-head row">
+  <div>
+    <p class="muted"><a href="/contacts{{ '?view=archived' if contact.archived else '' }}">담당자</a></p>
+    <h1>{{ contact.name }}{% if contact.title %} <span class="muted">{{ contact.title }}</span>{% endif %}</h1>
+  </div>
+  <div class="actions">
+    {% if contact.archived %}
+    <button class="btn" hx-post="/contacts/{{ contact.id }}/restore">복원</button>
+    <a class="btn btn-danger" href="/contacts/{{ contact.id }}/delete">완전 삭제</a>
+    {% else %}
+    <a class="btn btn-primary" href="/contacts/{{ contact.id }}/edit">수정</a>
+    <button class="btn" hx-post="/contacts/{{ contact.id }}/archive"
+            hx-confirm="'{{ contact.name }}' 담당자를 보관할까요? 보관함에서 언제든 복원할 수 있습니다.">보관</button>
+    {% endif %}
+  </div>
+</section>
+
+{% if contact.archived %}
+<p class="alert alert-info">{{ contact.archived_at | local_dt }} 에 보관된 담당자입니다. 수정하려면 먼저 복원하세요.</p>
+{% endif %}
+
+<dl class="props">
+  <dt>소속</dt>
+  <dd>{% if org %}<a href="/organizations/{{ org.id }}">{{ org.name }}</a> {{ badge(org.kind) }}{% else %}—{% endif %}</dd>
+  <dt>이메일</dt>
+  <dd>{% for e in contact.emails %}<div>{{ e }}{% if loop.first and not loop.last %} <span class="muted">(대표)</span>{% endif %}</div>{% else %}—{% endfor %}</dd>
+  <dt>전화</dt><dd>{{ contact.phone or "—" }}</dd>
+  <dt>메모</dt><dd class="pre">{{ contact.note or "—" }}</dd>
+  <dt>등록·수정</dt><dd>{{ contact.created_at | local_dt }} · {{ contact.updated_at | local_dt }}</dd>
+</dl>
+
+<section>
+  <h2>변경 이력</h2>
+  {{ history_table(history, org_names) }}
+</section>
+{% endblock %}

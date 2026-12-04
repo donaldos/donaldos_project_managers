@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from dpm.adapters.db.models import (
     AppMetaRow,
     AuditLogRow,
+    ContactRow,
     JobRunRow,
     OrganizationDomainRow,
     OrganizationRow,
@@ -149,7 +150,7 @@ class SqlOrganizationRepository:
         return {r.domain: r.org_id for r in self._s.scalars(stmt)}
 
     def find(self, *, archived: bool | None = False) -> list[Organization]:
-        stmt = _archived_filter(select(OrganizationRow), OrganizationRow, archived)
+        stmt = archived_filter(select(OrganizationRow), OrganizationRow, archived)
         stmt = stmt.order_by(OrganizationRow.name, OrganizationRow.id)
         return [_organization(r) for r in self._s.scalars(stmt)]
 
@@ -211,7 +212,7 @@ class SqlProjectRepository:
         status: ProjectStatus | None = None,
         org_id: str | None = None,
     ) -> list[Project]:
-        stmt = _archived_filter(select(ProjectRow), ProjectRow, archived)
+        stmt = archived_filter(select(ProjectRow), ProjectRow, archived)
         if status is not None:
             stmt = stmt.where(ProjectRow.status == status.value)
         if org_id is not None:
@@ -246,7 +247,7 @@ def _fill_project(row: ProjectRow, p: Project) -> None:
     row.updated_at = p.updated_at
 
 
-def _archived_filter[T: (OrganizationRow, ProjectRow)](
+def archived_filter[T: (OrganizationRow, ProjectRow, ContactRow)](
     stmt: Select[T], model: type[T], archived: bool | None
 ) -> Select[T]:
     if archived is None:

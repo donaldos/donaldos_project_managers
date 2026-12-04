@@ -9,6 +9,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
+from dpm.adapters.db.contacts import SqlContactRepository
 from dpm.adapters.db.repositories import (
     SqlAppMetaRepository,
     SqlAuditLogRepository,
@@ -27,6 +28,7 @@ class SqlAlchemyUnitOfWork:
     audit: SqlAuditLogRepository
     organizations: SqlOrganizationRepository
     projects: SqlProjectRepository
+    contacts: SqlContactRepository
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
@@ -42,6 +44,7 @@ class SqlAlchemyUnitOfWork:
         self.audit = SqlAuditLogRepository(session)
         self.organizations = SqlOrganizationRepository(session)
         self.projects = SqlProjectRepository(session)
+        self.contacts = SqlContactRepository(session)
         return self
 
     def __exit__(

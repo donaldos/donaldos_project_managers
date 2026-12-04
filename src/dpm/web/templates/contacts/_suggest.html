@@ -1,0 +1,5 @@
+{# 자동완성 조각 — <datalist> 안에 넣는다. value 는 대표 이메일(없으면 이름) #}
+{% for c in contacts %}
+{% set org = orgs.get(c.org_id) if c.org_id else None %}
+<option value="{{ c.primary_email or c.name }}" data-contact-id="{{ c.id }}">{{ c.name }}{% if org %} · {{ org.name }}{% endif %}</option>
+{% endfor %}

@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from typing import Protocol
 
 from dpm.domain.audit import AuditEntry
+from dpm.domain.contacts import Contact
 from dpm.domain.jobs import JobRun
 from dpm.domain.organizations import Organization
 from dpm.domain.projects import Project, ProjectStatus
@@ -110,4 +111,34 @@ class ProjectRepository(Protocol):
 
     def types(self) -> list[str]:
         """지금까지 쓴 유형 값 (자동완성용, 가나다순)."""
+        ...
+
+
+class ContactRepository(Protocol):
+    def add(self, contact: Contact) -> None: ...
+
+    def update(self, contact: Contact) -> None: ...
+
+    def delete(self, contact_id: str) -> None: ...
+
+    def get(self, contact_id: str) -> Contact | None: ...
+
+    def get_by_email(self, email: str) -> Contact | None:
+        """정규화(소문자)된 주소로 찾는다. 보관된 담당자도 찾는다."""
+        ...
+
+    def email_owners(self, emails: Iterable[str]) -> dict[str, str]:
+        """주어진 주소 중 이미 등록된 것: {주소: 담당자 id}."""
+        ...
+
+    def find(self, *, archived: bool | None = False, org_id: str | None = None) -> list[Contact]:
+        """이름 순."""
+        ...
+
+    def search(self, query: str, *, limit: int) -> list[Contact]:
+        """이름·이메일에 query 가 들어간 사용 중 담당자 (대소문자 무시, 이름 순)."""
+        ...
+
+    def count_by_org(self, org_id: str) -> int:
+        """보관된 것을 포함해 이 조직에 속한 담당자 수."""
         ...

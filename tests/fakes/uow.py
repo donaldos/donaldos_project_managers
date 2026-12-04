@@ -13,6 +13,7 @@ from types import TracebackType
 from typing import Self
 
 from dpm.domain.audit import AuditEntry
+from dpm.domain.contacts import Contact
 from dpm.domain.jobs import JobRun
 from dpm.domain.organizations import Organization
 from dpm.domain.projects import Project, ProjectStatus
@@ -25,6 +26,7 @@ class MemoryStore:
     audit: list[AuditEntry] = field(default_factory=list)
     organizations: dict[str, Organization] = field(default_factory=dict)
     projects: dict[str, Project] = field(default_factory=dict)
+    contacts: dict[str, Contact] = field(default_factory=dict)
     commits: int = 0
 
     def copy(self) -> MemoryStore:
@@ -34,6 +36,7 @@ class MemoryStore:
             audit=list(self.audit),
             organizations=dict(self.organizations),
             projects=dict(self.projects),
+            contacts=dict(self.contacts),
             commits=self.commits,
         )
 
@@ -179,6 +182,51 @@ class MemoryProjects:
         return sorted({p.type for p in self._s.projects.values() if p.type})
 
 
+class MemoryContacts:
+    def __init__(self, s: MemoryStore) -> None:
+        self._s = s
+
+    def add(self, contact: Contact) -> None:
+        if contact.id in self._s.contacts:
+            raise ValueError(f"중복 id: {contact.id}")
+        self._s.contacts[contact.id] = contact
+
+    def update(self, contact: Contact) -> None:
+        if contact.id not in self._s.contacts:
+            raise LookupError(contact.id)
+        self._s.contacts[contact.id] = contact
+
+    def delete(self, contact_id: str) -> None:
+        del self._s.contacts[contact_id]
+
+    def get(self, contact_id: str) -> Contact | None:
+        return self._s.contacts.get(contact_id)
+
+    def get_by_email(self, email: str) -> Contact | None:
+        owner = self.email_owners([email]).get(email.lower())
+        return None if owner is None else self._s.contacts[owner]
+
+    def email_owners(self, emails: Iterable[str]) -> dict[str, str]:
+        wanted = {e.lower() for e in emails}
+        return {e: c.id for c in self._s.contacts.values() for e in c.emails if e in wanted}
+
+    def find(self, *, archived: bool | None = False, org_id: str | None = None) -> list[Contact]:
+        found = [
+            c
+            for c in self._s.contacts.values()
+            if _archived_ok(c.archived_at, archived) and (org_id is None or c.org_id == org_id)
+        ]
+        return sorted(found, key=lambda c: (c.name.lower(), c.id))
+
+    def search(self, query: str, *, limit: int) -> list[Contact]:
+        q = query.strip().lower()
+        found = [c for c in self.find() if q in c.name.lower() or any(q in e for e in c.emails)]
+        return found[:limit]
+
+    def count_by_org(self, org_id: str) -> int:
+        return sum(1 for c in self._s.contacts.values() if c.org_id == org_id)
+
+
 class MemoryUnitOfWork:
     def __init__(self, store: MemoryStore) -> None:
         self._store = store
@@ -190,6 +238,7 @@ class MemoryUnitOfWork:
         self.audit = MemoryAudit(work)
         self.organizations = MemoryOrganizations(work)
         self.projects = MemoryProjects(work)
+        self.contacts = MemoryContacts(work)
 
     def __enter__(self) -> Self:
         if self._work is not None:

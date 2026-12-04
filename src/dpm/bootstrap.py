@@ -33,6 +33,7 @@ from dpm.ports.health import HealthCheck
 from dpm.ports.secrets import SecretStore
 from dpm.ports.uow import UnitOfWorkFactory
 from dpm.services.audit import AuditService
+from dpm.services.contacts import ContactService
 from dpm.services.doctor import DoctorService, SecretsCheck, SkippedCheck
 from dpm.services.jobs import JobRecorder
 from dpm.services.maintenance import MaintenanceService
@@ -134,6 +135,9 @@ class Container:
 
     def organizations(self) -> OrganizationService:
         return OrganizationService(self.uow_factory(), self.clock())
+
+    def contacts(self) -> ContactService:
+        return ContactService(self.uow_factory(), self.clock())
 
     def audit(self) -> AuditService:
         return AuditService(self.uow_factory())

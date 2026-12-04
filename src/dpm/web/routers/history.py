@@ -12,7 +12,7 @@ from dpm.web.present import ENTITY_LABELS
 router = APIRouter()
 
 # 이름을 보여 줄 때 쓰는 필드 (엔티티별)
-_TITLE_FIELDS = {"project": ("code", "name"), "organization": ("name",)}
+_TITLE_FIELDS = {"project": ("code", "name"), "organization": ("name",), "contact": ("name",)}
 
 
 @router.get("/history", response_class=HTMLResponse)
@@ -24,6 +24,7 @@ def history(request: Request, entity: str = "") -> HTMLResponse:
     projects = svc.projects().find(archived=None)
     titles = {("organization", o.id): o.name for o in orgs}
     titles |= {("project", p.id): f"{p.code} · {p.name}" for p in projects}
+    titles |= {("contact", c.id): c.name for c in svc.contacts().find(archived=None)}
     for e in entries:  # 삭제된 항목은 삭제 이력에 남은 값으로
         if e.action == AuditAction.DELETED:
             titles.setdefault(_key(e), _title_from_diff(e))

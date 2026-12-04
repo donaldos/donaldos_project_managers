@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, tabs %}
+
+{% block title %}담당자{% endblock %}
+
+{% block content %}
+<section class="page-head row">
+  <h1>담당자</h1>
+  <a class="btn btn-primary" href="/contacts/new">새 담당자</a>
+</section>
+
+<div class="toolbar">
+  {{ tabs("/contacts", view) }}
+  {# 입력하는 동안 결과 표만 바꿔 끼운다 (active search). JS 가 없어도 엔터로 검색된다 #}
+  <form method="get" action="/contacts" class="filter" role="search">
+    <label for="contact-q" class="visually-hidden">검색</label>
+    <input id="contact-q" type="search" name="q" value="{{ q }}" placeholder="이름·이메일 검색"
+           hx-get="/contacts" hx-trigger="input changed delay:300ms, search"
+           hx-target="#contact-results" hx-select="#contact-results" hx-swap="outerHTML"
+           hx-push-url="true">
+  </form>
+</div>
+
+<div id="contact-results">
+{% if contacts %}
+<table class="table">
+  <thead><tr><th>이름</th><th>소속</th><th>직책</th><th>이메일</th><th>전화</th></tr></thead>
+  <tbody>
+  {% for c in contacts %}
+    {% set org = orgs.get(c.org_id) if c.org_id else None %}
+    <tr>
+      <td><a href="/contacts/{{ c.id }}">{{ c.name }}</a></td>
+      <td>{% if org %}{{ org.name }} {{ badge(org.kind) }}{% else %}—{% endif %}</td>
+      <td>{{ c.title or "—" }}</td>
+      <td>{{ c.emails | join(", ") or "—" }}</td>
+      <td class="nowrap">{{ c.phone or "—" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<section class="empty">
+  {% if q %}
+  <h2>'{{ q }}' 에 맞는 담당자가 없습니다</h2>
+  {% elif view == "archived" %}
+  <h2>보관된 담당자가 없습니다</h2>
+  {% else %}
+  <h2>아직 담당자가 없습니다</h2>
+  <p class="muted"><a href="/contacts/new">담당자를 등록하세요.</a>
+    이메일 도메인이 등록된 조직과 같으면 소속이 자동으로 정해집니다.</p>
+  {% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}

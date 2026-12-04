@@ -83,11 +83,16 @@ class OrganizationService:
         with self._uow_factory() as uow:
             org = _require(uow, org_id)
             org.check_deletable(confirm)
-            used = uow.projects.count_by_org(org_id)
-            if used:
+            projects = uow.projects.count_by_org(org_id)
+            contacts = uow.contacts.count_by_org(org_id)
+            if projects or contacts:
+                used = [
+                    f"프로젝트 {projects}개" if projects else "",
+                    f"담당자 {contacts}명" if contacts else "",
+                ]
                 raise ConflictError(
-                    f"이 조직을 고객사로 쓰는 프로젝트가 {used}개 있어 삭제할 수 없습니다. "
-                    "프로젝트의 고객사를 먼저 바꾸세요."
+                    f"이 조직에 연결된 {', '.join(u for u in used if u)}이(가) 있어 "
+                    "삭제할 수 없습니다. 연결을 먼저 바꾸세요."
                 )
             uow.organizations.delete(org_id)
             record_change(uow.audit, AuditAction.DELETED, before=org, at=now)

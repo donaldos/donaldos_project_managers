@@ -14,6 +14,7 @@ from typing import Protocol, Self
 from dpm.ports.repositories import (
     AppMetaRepository,
     AuditLogRepository,
+    ContactRepository,
     JobRunRepository,
     OrganizationRepository,
     ProjectRepository,
@@ -35,6 +36,9 @@ class UnitOfWork(Protocol):
 
     @property
     def projects(self) -> ProjectRepository: ...
+
+    @property
+    def contacts(self) -> ContactRepository: ...
 
     def __enter__(self) -> Self: ...
 

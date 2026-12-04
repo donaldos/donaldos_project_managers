@@ -101,6 +101,41 @@ class OrganizationDomainRow(Base):
     position: Mapped[int] = mapped_column(default=0)  # 입력한 순서 유지
 
 
+class ContactRow(Base):
+    __tablename__ = "contacts"
+
+    id: Mapped[str] = mapped_column(String(ID_LEN), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100, collation="NOCASE"), index=True)
+    org_id: Mapped[str | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="RESTRICT"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(100), default="")
+    phone: Mapped[str] = mapped_column(String(50), default="")
+    note: Mapped[str] = mapped_column(Text, default="")
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+    emails: Mapped[list[ContactEmailRow]] = relationship(
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="selectin",
+        order_by="ContactEmailRow.position",
+    )
+
+
+class ContactEmailRow(Base):
+    """주소 하나는 담당자 한 명에게만 속한다 (메일 주소 → 담당자 자동 연결)."""
+
+    __tablename__ = "contact_emails"
+
+    email: Mapped[str] = mapped_column(String(254), primary_key=True)  # 소문자
+    contact_id: Mapped[str] = mapped_column(
+        ForeignKey("contacts.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(default=0)  # 첫 번째 = 대표 주소
+
+
 class ProjectRow(Base):
     __tablename__ = "projects"
     __table_args__ = (

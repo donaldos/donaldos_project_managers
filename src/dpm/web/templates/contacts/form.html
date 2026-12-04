@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "담당자 수정" if contact else "새 담당자" }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <h1>{{ "담당자 수정 — " ~ contact.name if contact else "새 담당자" }}</h1>
+</section>
+{% include "contacts/_form.html" %}
+{% endblock %}
