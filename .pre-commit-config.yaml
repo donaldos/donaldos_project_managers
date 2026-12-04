@@ -19,17 +19,18 @@ repos:
       - id: ruff-format
 
   # mypy·import-linter 는 프로젝트 가상환경(uv)으로 실행해 의존성 버전을 맞춘다
+  # scripts/uv-run.sh: WSL 에서 Windows 용 .venv 를 덮어쓰지 않도록 .venv-wsl 을 고른다
   - repo: local
     hooks:
       - id: mypy
         name: mypy (strict)
-        entry: uv run mypy src
+        entry: bash scripts/uv-run.sh mypy src
         language: system
         types: [python]
         pass_filenames: false
       - id: lint-imports
         name: import-linter (계층 의존 규칙)
-        entry: uv run lint-imports
+        entry: bash scripts/uv-run.sh lint-imports
         language: system
         types: [python]
         pass_filenames: false
