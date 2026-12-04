@@ -23,14 +23,23 @@ data_dir = ""
 backup_dir = ""
 
 # 메일 계정은 여러 개 둘 수 있다. 이름(name)은 서로 달라야 한다.
+# kind = "eml_dir": .eml 파일이 쌓이는 폴더를 읽기만 한다 (ADR 0009). 비밀번호 필요 없음.
+#   path 아래 받은·보낸 폴더(Inbox·Sent 등)만 읽고 휴지통 등 다른 폴더는 읽지 않는다.
+#   Windows 경로는 작은따옴표로 쓰면 \ 를 그대로 적을 수 있다.
 [[mail.accounts]]
 name = "회사"
-kind = "imap"                # imap | gmail
-host = "imap.example.com"
-user = "me@company.com"
-folders = { inbox = "INBOX", sent = "auto" }   # sent = "auto" 면 보낸편지함을 자동으로 찾는다
-interval_min = 10            # 비밀번호는 `dpm secret set mail:회사`
-initial_days = 30            # 처음 수집할 때 거슬러 올라갈 날 수 (1~365). 그 뒤로는 이어받기
+kind = "eml_dir"             # eml_dir | imap(준비 중) | gmail(준비 중)
+path = 'D:\MailBackup'
+folders = { inbox = "INBOX", sent = "auto" }   # 이름은 대소문자 무시, sent = "auto" 면 Sent·보낸편지함 등에서 찾는다
+interval_min = 10
+initial_days = 30            # 처음 수집할 때 거슬러 올라갈 날 수 (1~365, 메일 날짜 기준). 그 뒤로는 이어받기
+
+# IMAP 으로 메일 서버를 직접 읽을 때 (준비 중 — ADR 0009)
+# [[mail.accounts]]
+# name = "메일서버"
+# kind = "imap"
+# host = "imap.example.com"
+# user = "me@company.com"   # 비밀번호는 `dpm secret set mail:메일서버`
 
 [ai]
 enabled = true

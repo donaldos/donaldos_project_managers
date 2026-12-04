@@ -69,14 +69,20 @@ class PathsConfig(_Section):
 
 class MailFolders(_Section):
     inbox: str = "INBOX"
-    sent: str = "auto"  # "auto" 면 IMAP 특수 폴더 플래그로 찾는다
+    # "auto" 면 IMAP 은 특수 폴더 플래그로, eml_dir 은 흔한 이름(Sent·보낸편지함 등)으로 찾는다
+    sent: str = "auto"
+
+
+MailKind = Literal["imap", "gmail", "eml_dir"]
 
 
 class MailAccount(_Section):
     name: str = Field(min_length=1)
-    kind: Literal["imap", "gmail"] = "imap"
+    kind: MailKind = "imap"
     host: str = ""
     user: str = ""
+    # eml_dir: .eml 파일이 쌓이는 루트 폴더 (그 아래 받은·보낸 폴더) — ADR 0009
+    path: OptionalPath = None
     folders: MailFolders = Field(default_factory=MailFolders)
     interval_min: int = Field(default=10, ge=1)
     # 처음 수집할 때 거슬러 올라갈 기간. 그 뒤로는 마지막 위치부터 이어받는다 (ADR 0008)
@@ -86,6 +92,10 @@ class MailAccount(_Section):
     def _imap_needs_host(self) -> Self:
         if self.kind == "imap" and not self.host:
             raise ValueError(f"메일 계정 '{self.name}': imap 계정에는 host 가 필요합니다")
+        if self.kind == "eml_dir" and self.path is None:
+            raise ValueError(
+                f"메일 계정 '{self.name}': eml_dir 계정에는 path(eml 파일 폴더)가 필요합니다"
+            )
         return self
 
 

@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from dpm.core.config import Settings
-from dpm.core.errors import SecretError
+from dpm.core.errors import MailSourceError, SecretError
 from dpm.domain.health import CheckResult, CheckStatus
+from dpm.ports.clock import Clock
 from dpm.ports.health import HealthCheck
+from dpm.ports.mail import MailSource
 from dpm.ports.secrets import SecretStore
 
 
@@ -43,6 +45,41 @@ class SecretsCheck:
         names = ", ".join(f"{n}({why})" for n, why in missing)
         hints = " ; ".join(f"dpm secret set {n}" for n, _ in missing)
         return CheckResult(self.name, CheckStatus.WARN, f"없음: {names}", hints)
+
+
+class MailSourceCheck:
+    """메일 소스를 읽기 전용으로 점검한다 (ADR 0009).
+
+    폴더별 수, 첫 수집 기간 안의 수, 가장 최근 메일 하나의 헤더를 읽을 수 있는지.
+    """
+
+    def __init__(self, source: MailSource, clock: Clock, *, recent_days: int) -> None:
+        self.name = f"메일 '{source.name}'"
+        self._source = source
+        self._clock = clock
+        self._days = recent_days
+
+    def run(self) -> CheckResult:
+        try:
+            probe = self._source.probe(now=self._clock.now(), recent_days=self._days)
+        except MailSourceError as exc:
+            return CheckResult(self.name, CheckStatus.FAIL, str(exc), "설정 파일의 path 확인")
+        parts = [f"{f.role.label}({f.location}) {f.count}개" for f in probe.folders if f.location]
+        parts.append(f"최근 {self._days}일 {probe.recent}개")
+        if probe.newest_at is not None:
+            parts.append(f"마지막 파일 {probe.newest_at.astimezone():%Y-%m-%d %H:%M}")
+        detail = " · ".join(parts)
+        problems = list(probe.notes)
+        if probe.total == 0:
+            problems.append("eml 파일이 없음")
+        elif not probe.sample_ok:
+            problems.append("가장 최근 메일의 헤더를 읽지 못함")
+        if problems:
+            hint = "설정의 folders(inbox·sent) 이름 확인"
+            return CheckResult(
+                self.name, CheckStatus.WARN, f"{detail} — {'; '.join(problems)}", hint
+            )
+        return CheckResult(self.name, CheckStatus.OK, detail)
 
 
 class SkippedCheck:

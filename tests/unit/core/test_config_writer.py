@@ -71,6 +71,15 @@ def test_메일_계정과_AI_설정을_포함한다() -> None:
     )
 
 
+def test_eml_폴더_계정_Windows_경로() -> None:
+    account = MailAccountAnswers(name="회사", kind="eml_dir", path="D:\\MailBackup")
+
+    s = validate_config_text(render_config(InitAnswers(name="a", mail_account=account)))
+
+    [acc] = s.mail.accounts
+    assert (acc.kind, str(acc.path), acc.host) == ("eml_dir", "D:\\MailBackup", "")
+
+
 def test_만든_파일에는_비밀값_항목이_없다() -> None:
     text = render_config(
         InitAnswers(name="a", mail_account=MailAccountAnswers(name="회사", host="h", user="u"))

@@ -137,6 +137,16 @@ def test_메일_본문은_기본으로_AI_에_보내지_않고_첫_수집은_30�
     assert s.mail.accounts[0].initial_days == 30
 
 
+def test_eml_폴더_계정(tmp_path: Path) -> None:
+    """ADR 0009: Windows 경로는 작은따옴표(TOML 리터럴 문자열)로 적으면 그대로."""
+    text = '[[mail.accounts]]\nname = "회사"\nkind = "eml_dir"\npath = \'D:\\MailBackup\'\n'
+
+    [account] = load_settings(write_config(tmp_path, text)).mail.accounts
+
+    assert (account.kind, account.path, account.host) == ("eml_dir", Path("D:\\MailBackup"), "")
+    assert (account.folders.inbox, account.folders.sent) == ("INBOX", "auto")
+
+
 def test_빈_파일이면_모두_기본값이다(tmp_path: Path) -> None:
     s = load_settings(write_config(tmp_path, ""))
 
@@ -222,6 +232,9 @@ def test_TOML_문법_오류는_ConfigError(tmp_path: Path) -> None:
             '[[mail.accounts]]\nname = "회사"\nhost = "a"\ninterval_min = 0\n',
             "interval_min",
             id="수집_주기_0",
+        ),
+        pytest.param(
+            '[[mail.accounts]]\nname = "회사"\nkind = "eml_dir"\n', "path", id="eml_dir_path_누락"
         ),
         pytest.param(
             '[[mail.accounts]]\nname = "회사"\nhost = "a"\ninitial_days = 400\n',

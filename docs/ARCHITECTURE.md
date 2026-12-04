@@ -39,7 +39,7 @@ src/dpm/
 │                    #           SecretStore, Clock, *Repository, UnitOfWork
 ├── adapters/
 │   ├── db/          # SQLAlchemy 모델·리포지토리·UoW, alembic/
-│   ├── mail/        # imap.py, gmail.py
+│   ├── mail/        # eml_dir.py·headers.py(✔ ADR 0009), imap.py, gmail.py(후순위)
 │   ├── llm/         # anthropic_api.py, claude_cli.py, fake.py
 │   ├── calendar/    # google.py
 │   ├── notify/      # slack.py
@@ -75,8 +75,8 @@ domain → (아무것도 의존하지 않음)
 | `contacts` ✔ | id, name(NOCASE, 동명이인 허용), org_id(FK RESTRICT), title, phone, note, archived_at | 소속 구분은 조직의 kind |
 | `contact_emails` ✔ | email(PK, 소문자), contact_id(FK CASCADE), position(0 = 대표) | 주소 하나 = 담당자 하나 |
 | `project_members` ✔ | project_id(FK CASCADE), contact_id(FK RESTRICT), role(pm/internal/customer/partner), added_at · PK(project_id, contact_id) | 이력 entity=project_member, entity_id=프로젝트 id |
-| `mail_accounts` | id, kind(imap/gmail), host, user, folders, last_uid | 비밀번호는 keyring |
-| `mails` | id, account_id, message_id, thread_id, direction(in/out), from, to, cc, sent_at, subject, summary, notes, deleted_at | 본문 미저장 |
+| `mail_accounts` | id, name(설정의 계정 이름), cursor(소스별 이어받기 위치, 불투명 문자열), first_fetch_at | 계정 정의는 설정 파일, DB 는 수집 상태만 · 비밀번호는 keyring |
+| `mails` | id, account_id, source_ref(원문 위치: eml_dir 은 상대 경로), message_id, thread_id, direction(in/out), from, to, cc, sent_at, subject, summary, notes, deleted_at | 본문 미저장 (원문은 소스에, ADR 0009) |
 | `mail_threads` | id, subject_key, last_at | |
 | `mail_project_links` | mail_id, project_id, source(rule/ai/manual), score, reason | 수동이 우선 |
 | `issues` | id, project_id, title, body, severity, status, assignee_id, due, resolved_at | |
@@ -93,7 +93,7 @@ domain → (아무것도 의존하지 않음)
 
 **메일 수집** (worker, 계정별 N분)
 ```
-MailSource.fetch_since(cursor) → 파싱·중복 제거·스레드 묶기
+MailSource.fetch(cursor, not_before) → 헤더(RawMail) → 중복 제거·스레드 묶기
  → LLMClient 요약(캐시·상한) → mails 저장
  → 규칙 분류 → mail_project_links(rule)
  → 미분류·저신뢰 → suggestions(classify)
@@ -119,12 +119,11 @@ backup_dir = ""
 
 [[mail.accounts]]
 name = "회사"
-kind = "imap"
-host = "imap.example.com"
-user = "me@company.com"
+kind = "eml_dir"             # eml 폴더 읽기 (ADR 0009) · imap 은 host·user + 비밀번호
+path = 'D:\MailBackup'       # 그 아래 받은·보낸 폴더만 읽음
 folders = { inbox = "INBOX", sent = "auto" }
-interval_min = 10            # 비밀번호는 `dpm secret set mail:회사`
-initial_days = 30            # 첫 수집 기간(일), 그 뒤로는 이어받기
+interval_min = 10
+initial_days = 30            # 첫 수집 기간(일, 메일 날짜 기준), 그 뒤로는 이어받기
 
 [ai]
 enabled = true

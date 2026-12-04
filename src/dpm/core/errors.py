@@ -36,6 +36,10 @@ class MigrationError(DatabaseError):
     """스키마 마이그레이션 또는 마이그레이션 전 스냅샷 실패. DB 는 바뀌지 않은 상태다."""
 
 
+class MailSourceError(DpmError):
+    """메일 소스(eml 폴더·IMAP 등)를 읽을 수 없음. 개별 메일 하나의 문제는 건너뛰고 보고한다."""
+
+
 class NotFoundError(DpmError):
     """요청한 항목이 없음 (이미 삭제됐거나 잘못된 id)."""
 

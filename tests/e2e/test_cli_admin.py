@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -13,9 +14,17 @@ from typer.testing import CliRunner
 from dpm.adapters.db.migrations import head_revision
 from dpm.bootstrap import Container
 from dpm.cli import EXIT_ERROR, EXIT_NOT_FOUND, app
-from dpm.core.config import CONFIG_ENV_VAR, PathsConfig, Settings, load_settings
+from dpm.core.config import (
+    CONFIG_ENV_VAR,
+    MailAccount,
+    MailConfig,
+    PathsConfig,
+    Settings,
+    load_settings,
+)
 from dpm.core.config_writer import InitAnswers, render_config, write_config
 from tests.fakes.clock import DEFAULT_STAMP, FixedClock
+from tests.fakes.eml import eml_bytes, write_eml
 from tests.fakes.keyring_backend import MemoryKeyring, keyring_backend
 from tests.fakes.secrets import InMemorySecretStore
 
@@ -80,7 +89,7 @@ def init_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_init은_기본값으로_설정_파일을_만든다(init_target: Path) -> None:
-    result = runner.invoke(app, ["init"], input="홍길동\nme@x.com, alias@x.com\n\n\nn\n")
+    result = runner.invoke(app, ["init"], input="홍길동\nme@x.com, alias@x.com\n\n\n\n")
 
     assert result.exit_code == 0, result.output
     s = load_settings(init_target)
@@ -92,7 +101,7 @@ def test_init은_기본값으로_설정_파일을_만든다(init_target: Path) -
 
 
 def test_init_메일_계정과_API_키_안내(init_target: Path) -> None:
-    answers = "홍길동\nme@x.com\n9000\nanthropic\ny\n회사\nimap.x.com\n\n"
+    answers = "홍길동\nme@x.com\n9000\nanthropic\nimap\n회사\nimap.x.com\n\n"
 
     result = runner.invoke(app, ["init"], input=answers)
 
@@ -103,8 +112,23 @@ def test_init_메일_계정과_API_키_안내(init_target: Path) -> None:
     assert "dpm secret set anthropic" in result.output
 
 
+def test_init_eml_폴더_계정은_비밀번호_안내가_없다(init_target: Path, tmp_path: Path) -> None:
+    folder = tmp_path / "Mail Backup"  # 공백·따옴표 붙여 넣기도 받는다
+    folder.mkdir()
+    missing = tmp_path / "없는폴더"
+    answers = f'홍길동\n\n\n\neml_dir\n\n"{missing}"\nn\n"{folder}"\n'
+
+    result = runner.invoke(app, ["init"], input=answers)
+
+    assert result.exit_code == 0, result.output
+    assert "폴더가 없습니다" in result.output  # 없는 폴더는 한 번 되묻는다
+    [account] = load_settings(init_target).mail.accounts
+    assert (account.name, account.kind, account.path) == ("회사", "eml_dir", folder)
+    assert "secret set" not in result.output
+
+
 def test_init_목록에_없는_AI_방식은_다시_묻는다(init_target: Path) -> None:
-    result = runner.invoke(app, ["init"], input="a\n\n\nopenai\nclaude_cli\nn\n")
+    result = runner.invoke(app, ["init"], input="a\n\n\nopenai\nclaude_cli\n\n")
 
     assert result.exit_code == 0, result.output
     assert load_settings(init_target).ai.provider == "claude_cli"
@@ -114,8 +138,8 @@ def test_init_이미_있으면_멈추고_force면_bak을_남긴다(init_target: 
     init_target.parent.mkdir(parents=True)
     init_target.write_text('[me]\nname = "예전"\n', encoding="utf-8")
 
-    refused = runner.invoke(app, ["init"], input="새\n\n\n\nn\n")
-    forced = runner.invoke(app, ["init", "--force"], input="새\n\n\n\nn\n")
+    refused = runner.invoke(app, ["init"], input="새\n\n\n\n\n")
+    forced = runner.invoke(app, ["init", "--force"], input="새\n\n\n\n\n")
 
     assert refused.exit_code == EXIT_NOT_FOUND
     assert "--force" in refused.output
@@ -136,6 +160,34 @@ def test_doctor_정상_설정이면_종료코드_0(dpm: Callable[..., Result], s
     assert "→ dpm serve 또는 dpm migrate 로 생성" in result.output  # DB 아직 없음 경고
     assert "실패 0" in result.output
     assert not settings.db_path.exists()  # doctor 는 DB 를 만들지 않음
+
+
+def test_doctor_eml_폴더_계정을_읽기_전용으로_점검한다(
+    dpm: Callable[..., Result], tmp_path: Path
+) -> None:
+    mail_root = tmp_path / "MailBackup"
+    now = FixedClock().now()
+    write_eml(mail_root, "Inbox/2026/a.eml", eml_bytes(), mtime=now - timedelta(days=1))
+    write_eml(mail_root, "Sent/2026/b.eml", eml_bytes(), mtime=now - timedelta(days=2))
+    before = sorted(p.stat().st_mtime_ns for p in mail_root.rglob("*.eml"))
+    settings = Settings(
+        paths=PathsConfig(data_dir=tmp_path / "data"),
+        mail=MailConfig(
+            accounts=[
+                MailAccount(name="회사", kind="eml_dir", path=mail_root),
+                MailAccount(name="옛서버", host="imap.x"),
+            ]
+        ),
+    )
+
+    result = dpm("doctor", settings=settings)
+
+    assert "메일 '회사'" in result.output
+    assert "받은편지함(Inbox) 1개" in result.output
+    assert "보낸편지함(Sent) 1개" in result.output
+    assert "imap 수집은 아직 지원하지 않음" in result.output  # 옛서버
+    assert sorted(p.stat().st_mtime_ns for p in mail_root.rglob("*.eml")) == before
+    assert not settings.db_path.exists()
 
 
 def test_doctor_설정_파일이_없으면_실패(dpm: Callable[..., Result], tmp_path: Path) -> None:

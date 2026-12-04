@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated, cast
 
 import typer
@@ -19,6 +20,7 @@ from dpm.core.config_writer import (
 from dpm.core.errors import ConfigError
 
 AI_CHOICES = ("none", "anthropic", "claude_cli")
+MAIL_CHOICES = ("none", "eml_dir", "imap")
 
 
 @app.command("init")
@@ -57,8 +59,16 @@ def _ask() -> InitAnswers:
     typer.echo("              claude_cli(설치된 Claude CLI 사용)")
     provider = _ask_choice("AI 사용 방식", AI_CHOICES, default="none")
 
+    typer.echo("메일 가져오기: none(나중에) / eml_dir(.eml 파일이 쌓이는 폴더) / imap(메일 서버)")
+    kind = _ask_choice("메일 가져오기 방식", MAIL_CHOICES, default="none")
     account: MailAccountAnswers | None = None
-    if typer.confirm("회사 메일 계정(IMAP)을 지금 등록할까요?", default=False):
+    if kind == "eml_dir":
+        account = MailAccountAnswers(
+            name=typer.prompt("계정 이름", default="회사"),
+            kind="eml_dir",
+            path=_ask_mail_folder(),
+        )
+    elif kind == "imap":
         account = MailAccountAnswers(
             name=typer.prompt("계정 이름", default="회사"),
             host=typer.prompt("IMAP 서버 주소 (예: imap.example.com)"),
@@ -73,6 +83,14 @@ def _ask() -> InitAnswers:
     )
 
 
+def _ask_mail_folder() -> str:
+    """eml 루트 폴더. 없으면 알려 주되 그대로 쓸 수도 있다 (나중에 만들 폴더 등)."""
+    while True:
+        raw = str(typer.prompt("eml 폴더 (그 아래 Inbox·Sent 폴더가 있는 곳)")).strip().strip('"')
+        if Path(raw).is_dir() or typer.confirm(f"  '{raw}' 폴더가 없습니다. 그대로 쓸까요?"):
+            return raw
+
+
 def _ask_choice(text: str, choices: tuple[str, ...], *, default: str) -> str:
     """목록에 있는 값이 나올 때까지 다시 묻는다."""
     while True:
@@ -84,7 +102,7 @@ def _ask_choice(text: str, choices: tuple[str, ...], *, default: str) -> str:
 
 def _print_next_steps(answers: InitAnswers) -> None:
     steps = []
-    if answers.mail_account is not None:
+    if answers.mail_account is not None and answers.mail_account.kind == "imap":
         steps.append(f"dpm secret set mail:{answers.mail_account.name}   # 메일 비밀번호")
     if answers.ai_provider == "anthropic":
         steps.append("dpm secret set anthropic   # Anthropic API 키")

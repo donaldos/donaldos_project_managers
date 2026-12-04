@@ -44,9 +44,13 @@ def toml_str(value: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class MailAccountAnswers:
+    """imap: host·user / eml_dir: path (eml 파일이 쌓이는 폴더, ADR 0009)."""
+
     name: str
-    host: str
-    user: str
+    host: str = ""
+    user: str = ""
+    kind: Literal["imap", "eml_dir"] = "imap"
+    path: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,9 +97,13 @@ def render_config(answers: InitAnswers) -> str:
         lines += [
             "[[mail.accounts]]",
             f"name = {toml_str(acc.name)}",
-            'kind = "imap"',
-            f"host = {toml_str(acc.host)}",
-            f"user = {toml_str(acc.user)}",
+            f"kind = {toml_str(acc.kind)}",
+        ]
+        if acc.kind == "eml_dir":
+            lines.append(f"path = {toml_str(acc.path)}   # 휴지통 등 받은·보낸 밖 폴더는 읽지 않음")
+        else:
+            lines += [f"host = {toml_str(acc.host)}", f"user = {toml_str(acc.user)}"]
+        lines += [
             'folders = { inbox = "INBOX", sent = "auto" }',
             "interval_min = 10",
             "initial_days = 30            # 처음 수집할 때 거슬러 올라갈 날 수",

@@ -20,6 +20,7 @@ from dpm.adapters.db.engine import create_sqlite_engine
 from dpm.adapters.db.health import DatabaseCheck
 from dpm.adapters.db.migrations import upgrade_to_head
 from dpm.adapters.db.uow import SqlAlchemyUnitOfWorkFactory
+from dpm.adapters.mail.eml_dir import EmlDirSource
 from dpm.adapters.scheduler import APSchedulerAdapter
 from dpm.adapters.secrets.health import KeyringCheck
 from dpm.adapters.secrets.keyring_store import KeyringSecretStore
@@ -32,11 +33,12 @@ from dpm.core.logging import configure_logging
 from dpm.domain.profile import Profile
 from dpm.ports.clock import Clock
 from dpm.ports.health import HealthCheck
+from dpm.ports.mail import MailSource
 from dpm.ports.secrets import SecretStore
 from dpm.ports.uow import UnitOfWorkFactory
 from dpm.services.audit import AuditService
 from dpm.services.contacts import ContactService
-from dpm.services.doctor import DoctorService, SecretsCheck, SkippedCheck
+from dpm.services.doctor import DoctorService, MailSourceCheck, SecretsCheck, SkippedCheck
 from dpm.services.jobs import JobRecorder
 from dpm.services.maintenance import MaintenanceService
 from dpm.services.members import ProjectMemberService
@@ -183,8 +185,40 @@ class Container:
                 DatabaseCheck(settings.db_path),
                 KeyringCheck(),
                 SecretsCheck(settings, self.secret_store()),
+                *self._mail_checks(settings),
             ]
         return DoctorService(checks)
+
+    def _mail_checks(self, settings: Settings) -> list[HealthCheck]:
+        sources = {s.name: s for s in self.mail_sources()}
+        checks: list[HealthCheck] = []
+        for account in settings.mail.accounts:
+            source = sources.get(account.name)
+            if source is None:
+                reason = f"{account.kind} 수집은 아직 지원하지 않음 (ADR 0009: eml_dir 먼저)"
+                checks.append(SkippedCheck(f"메일 '{account.name}'", reason))
+            else:
+                checks.append(
+                    MailSourceCheck(source, self.clock(), recent_days=account.initial_days)
+                )
+        return checks
+
+    # ------------------------------------------------------------ 메일
+
+    def mail_sources(self) -> list[MailSource]:
+        """설정의 메일 계정 중 수집할 수 있는 것 (지금은 eml_dir 만 — ADR 0009)."""
+        sources: list[MailSource] = []
+        for account in self.settings().mail.accounts:
+            if account.kind == "eml_dir" and account.path is not None:
+                sources.append(
+                    EmlDirSource(
+                        account.name,
+                        account.path,
+                        inbox=account.folders.inbox,
+                        sent=account.folders.sent,
+                    )
+                )
+        return sources
 
     # ------------------------------------------------------------ 주기 작업
 
