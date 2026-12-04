@@ -33,7 +33,7 @@ src/dpm/
 │   ├── audit.py         # 변경 이력 공통 규칙 (Auditable, field_diff)
 │   ├── organizations.py projects.py      contacts.py   mail.py   issues.py
 │   ├── todos.py         schedules.py     suggestions.py
-│   ├── classification/  # 규칙 점수 분류기, 스레드 전파
+│   ├── classification.py # 규칙 점수 분류기, 스레드 전파 (ADR 0010)
 │   └── threading.py     # 메일 스레드 묶기
 ├── ports/           # Protocol: MailSource, LLMClient, CalendarClient, Notifier,
 │                    #           SecretStore, Clock, *Repository, UnitOfWork
@@ -44,11 +44,11 @@ src/dpm/
 │   ├── calendar/    # google.py
 │   ├── notify/      # slack.py
 │   └── secrets/     # keyring_store.py
-├── services/        # 유스케이스: audit, organizations, projects, contacts, mail_ingest, mail_query,
+├── services/        # 유스케이스: audit, organizations, projects, contacts, mail_ingest, mail_query, mail_classify,
 │                    #   classification, issues, todos, schedules, suggestions, reports, backup
 ├── web/             # app.py(팩토리), routers/, templates/, static/, security.py
 ├── worker/          # scheduler.py, jobs.py (수집·동기화·백업)
-├── cli/             # Typer 명령 (secret, init, serve, doctor, migrate, backup, restore, export, import, mail fetch)
+├── cli/             # Typer 명령 (secret, init, serve, doctor, migrate, backup, restore, export, import, mail fetch, mail classify)
 │                    #   서비스는 ctx.obj(AppServices)로 받음
 └── bootstrap.py     # composition root + 콘솔 진입점 `dpm` (ADR 0005)
 ```
@@ -78,7 +78,8 @@ domain → (아무것도 의존하지 않음)
 | `mail_accounts` ✔ | name(PK, 설정의 계정 이름), cursor(소스별 이어받기 위치, 불투명 문자열), first_fetch_at, last_fetch_at | 계정 정의는 설정 파일, DB 는 수집 상태만 · 비밀번호는 keyring |
 | `mails` ✔ | id, account, source_ref(원문 위치: eml_dir 은 상대 경로), folder(inbox/sent), direction(in/out), message_id(UNIQUE), thread_id(FK RESTRICT), subject, from_email·from_name, to_addrs·cc_addrs(JSON), sent_at, in_reply_to, references(JSON), size, attachments(JSON 메타), fetched_at, deleted_at | 본문 미저장 (원문은 소스에, ADR 0009) · 요약·메모 열은 2-3 에서 |
 | `mail_threads` ✔ | id, subject_key, first_at, last_at, mail_count | 묶는 규칙은 `domain/threading.py` |
-| `mail_project_links` | mail_id, project_id, source(rule/ai/manual), score, reason | 수동이 우선 |
+| `thread_classifications` ✔ | thread_id(PK, FK CASCADE), category(work/note/ad/other), project_id(FK SET NULL), verdict(manual/rule/thread/ambiguous/none), rules_hash, mail_count, classified_at | 규칙 분류 결과 (ADR 0010) · 지문·메일 수가 바뀌면 다시 분류 |
+| `mail_classifications` ✔ | mail_id(PK, FK CASCADE), category, project_id(FK SET NULL), verdict, score, candidates(JSON: 프로젝트·점수·이유), classified_at | 메일마다 근거 · 수동 지정은 2-7 에서 따로 저장 |
 | `issues` | id, project_id, title, body, severity, status, assignee_id, due, resolved_at | |
 | `issue_events` | issue_id, action, field, old, new, at | 변경 이력 |
 | `issue_mails` | issue_id, mail_id | 근거·타임라인 |
@@ -95,7 +96,7 @@ domain → (아무것도 의존하지 않음)
 ```
 MailSource.fetch(cursor, not_before) → 헤더(RawMail) → 중복 제거·스레드 묶기
  → LLMClient 요약(캐시·상한) → mails 저장
- → 규칙 분류 → mail_project_links(rule)
+ → 규칙 분류(바뀐 스레드만) → thread_/mail_classifications (ADR 0010)
  → 미분류·저신뢰 → suggestions(classify)
  → 할 일 → suggestions(todo) / 이슈 신호 → suggestions(issue)
  → job_runs 기록
@@ -124,6 +125,17 @@ path = 'D:\MailBackup'       # 그 아래 받은·보낸 폴더만 읽음
 folders = { inbox = "INBOX", sent = "auto" }
 interval_min = 10
 initial_days = 30            # 첫 수집 기간(일, 메일 날짜 기준), 그 뒤로는 이어받기
+
+[mail.classifier]            # 규칙 분류 가중치 (ADR 0008·0010), 적지 않으면 기본값
+subject_pattern = 3.0
+domain = 3.0
+keyword_subject = 2.0
+keyword_body = 0.5
+participant = 1.0
+folder = 3.0
+exclude = 2.0
+min_score = 3.0
+min_margin = 1.5
 
 [ai]
 enabled = true

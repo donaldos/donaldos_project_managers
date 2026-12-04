@@ -1,0 +1,12 @@
+{# 분류 결과 표시 (2-4, ADR 0010). c = ThreadClassification 또는 MailClassification, names = {프로젝트 id: 이름} #}
+{% macro class_badge(c, names) -%}
+{% if c is none -%}
+<span class="badge badge-pending" title="다음 수집 때 또는 '다시 분류'로 분류됩니다">분류 전</span>
+{%- elif c.project_id -%}
+<a class="badge badge-project" href="/mails?project={{ c.project_id }}" title="{{ c.verdict.label }}">{{ names.get(c.project_id, "(삭제된 프로젝트)") }}</a>
+{%- elif c.category.value == "work" -%}
+<span class="badge badge-unclassified" title="업무 메일인데 프로젝트가 정해지지 않음">미분류{% if c.verdict.value == "ambiguous" %} · 저신뢰{% endif %}</span>
+{%- else -%}
+<span class="badge badge-cat">{{ c.category.label }}</span>
+{%- endif %}
+{%- endmacro %}

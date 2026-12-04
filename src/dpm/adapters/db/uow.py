@@ -9,6 +9,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
+from dpm.adapters.db.classifications import SqlMailClassificationRepository
 from dpm.adapters.db.contacts import SqlContactRepository
 from dpm.adapters.db.mails import SqlMailRepository
 from dpm.adapters.db.members import SqlProjectMemberRepository
@@ -37,6 +38,7 @@ class SqlAlchemyUnitOfWork:
     traits: SqlProjectTraitRepository
     profile: SqlProfileRepository
     mails: SqlMailRepository
+    classifications: SqlMailClassificationRepository
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
@@ -57,6 +59,7 @@ class SqlAlchemyUnitOfWork:
         self.traits = SqlProjectTraitRepository(session)
         self.profile = SqlProfileRepository(session)
         self.mails = SqlMailRepository(session)
+        self.classifications = SqlMailClassificationRepository(session)
         return self
 
     def __exit__(

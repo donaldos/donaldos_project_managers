@@ -9,7 +9,14 @@ from typing import Any
 from sqlalchemy import ColumnElement, String, cast, exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from dpm.adapters.db.models import MailAccountRow, MailRow, MailThreadRow
+from dpm.adapters.db.classifications import thread_classification
+from dpm.adapters.db.models import (
+    MailAccountRow,
+    MailRow,
+    MailThreadRow,
+    ThreadClassificationRow,
+)
+from dpm.domain.classification import MailCategory
 from dpm.domain.mail import Address, Attachment, MailFolderRole
 from dpm.domain.mail_query import MailFilter, ThreadSummary
 from dpm.domain.mail_store import Mail, MailAccountState, MailDirection, MailThread
@@ -98,9 +105,18 @@ class SqlMailRepository:
     def find_threads(
         self, filter: MailFilter, *, since: datetime | None, limit: int
     ) -> tuple[list[ThreadSummary], bool]:
-        stmt = select(MailThreadRow).order_by(MailThreadRow.last_at.desc(), MailThreadRow.id)
+        tc = ThreadClassificationRow
+        stmt = (
+            select(MailThreadRow, tc)
+            .outerjoin(tc, tc.thread_id == MailThreadRow.id)
+            .order_by(MailThreadRow.last_at.desc(), MailThreadRow.id)
+        )
         if since is not None:
             stmt = stmt.where(MailThreadRow.last_at >= since)
+        if filter.project:
+            stmt = stmt.where(tc.project_id == filter.project)
+        if filter.unclassified:
+            stmt = stmt.where(tc.category == MailCategory.WORK.value, tc.project_id.is_(None))
         matches = []
         if filter.query:
             pattern = _like(filter.query)
@@ -136,9 +152,10 @@ class SqlMailRepository:
                 .scalar_subquery()
             )
             stmt = stmt.where(last_direction == MailDirection.IN.value)
-        rows = list(self._s.scalars(stmt.offset(filter.offset).limit(limit + 1)))
+        rows = list(self._s.execute(stmt.offset(filter.offset).limit(limit + 1)).all())
         has_more = len(rows) > limit
-        threads = [_thread(r) for r in rows[:limit]]
+        threads = [_thread(r) for r, _ in rows[:limit]]
+        classes = {r.id: thread_classification(c) for r, c in rows[:limit] if c is not None}
         by_thread: dict[str, list[Mail]] = {t.id: [] for t in threads}
         if threads:
             mail_stmt = (
@@ -148,7 +165,11 @@ class SqlMailRepository:
             )
             for row in self._s.scalars(mail_stmt):
                 by_thread[row.thread_id].append(_mail(row))
-        items = [ThreadSummary(t, tuple(by_thread[t.id])) for t in threads if by_thread[t.id]]
+        items = [
+            ThreadSummary(t, tuple(by_thread[t.id]), classes.get(t.id))
+            for t in threads
+            if by_thread[t.id]
+        ]
         return items, has_more
 
     # ------------------------------------------------------------ 스레드

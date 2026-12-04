@@ -52,20 +52,7 @@ class ProjectTraitService:
         with self._uow_factory() as uow:
             project = _require_project(uow, project_id)
             manual = set(_load(uow, project_id).values(TraitKind.DOMAIN))
-            org_ids = [project.org_id] if project.org_id else []
-            for member in uow.members.for_project(project_id):
-                contact = uow.contacts.get(member.contact_id)
-                if contact is not None and contact.org_id:
-                    org_ids.append(contact.org_id)
-            result: list[AutoDomain] = []
-            for org_id in dict.fromkeys(org_ids):
-                org = uow.organizations.get(org_id)
-                if org is None or org.kind is OrgKind.INTERNAL:
-                    continue
-                for domain in org.domains:
-                    if domain not in manual and all(a.domain != domain for a in result):
-                        result.append(AutoDomain(domain, org.name))
-        return result
+            return [a for a in project_auto_domains(uow, project) if a.domain not in manual]
 
     # ------------------------------------------------------------ 변경
 
@@ -119,6 +106,24 @@ class ProjectTraitService:
             record_change(uow.audit, AuditAction.UPDATED, before=before, after=after, at=now)
             uow.commit()
         return after
+
+
+def project_auto_domains(uow: UnitOfWork, project: Project) -> list[AutoDomain]:
+    """고객사 + 멤버 소속 조직(내부 제외)의 도메인 (중복 없이, 고객사부터)."""
+    org_ids = [project.org_id] if project.org_id else []
+    for member in uow.members.for_project(project.id):
+        contact = uow.contacts.get(member.contact_id)
+        if contact is not None and contact.org_id:
+            org_ids.append(contact.org_id)
+    result: list[AutoDomain] = []
+    for org_id in dict.fromkeys(org_ids):
+        org = uow.organizations.get(org_id)
+        if org is None or org.kind is OrgKind.INTERNAL:
+            continue
+        for domain in org.domains:
+            if all(a.domain != domain for a in result):
+                result.append(AutoDomain(domain, org.name))
+    return result
 
 
 def _load(uow: UnitOfWork, project_id: str) -> ProjectTraits:

@@ -99,8 +99,23 @@ class MailAccount(_Section):
         return self
 
 
+class ClassifierConfig(_Section):
+    """규칙 분류 가중치·판정 기준 (ADR 0008·0010). 신호 종류별로만 둔다."""
+
+    subject_pattern: float = Field(default=3.0, ge=0, le=100)
+    domain: float = Field(default=3.0, ge=0, le=100)
+    keyword_subject: float = Field(default=2.0, ge=0, le=100)
+    keyword_body: float = Field(default=0.5, ge=0, le=100)
+    participant: float = Field(default=1.0, ge=0, le=100)
+    folder: float = Field(default=3.0, ge=0, le=100)
+    exclude: float = Field(default=2.0, ge=0, le=100)  # 제외어가 있으면 빼는 점수
+    min_score: float = Field(default=3.0, gt=0, le=100)
+    min_margin: float = Field(default=1.5, ge=0, le=100)
+
+
 class MailConfig(_Section):
     accounts: list[MailAccount] = Field(default_factory=list)
+    classifier: ClassifierConfig = Field(default_factory=ClassifierConfig)
 
     @model_validator(mode="after")
     def _unique_names(self) -> Self:

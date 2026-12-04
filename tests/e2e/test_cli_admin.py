@@ -212,9 +212,17 @@ def test_mail_fetch는_eml_폴더에서_가져와_DB_에_저장한다(
 
     assert first.exit_code == 0, first.output
     assert "회사: 새 메일 1 · 중복 0" in first.output  # 휴지통은 읽지 않음
+    assert "분류: 스레드 1 · 프로젝트 0 · 미분류 0" in first.output  # 수집 뒤 바로 분류
     assert "회사: 새 메일 0" in second.output
+    assert "분류: 바뀐 스레드 없음" in second.output
     assert unknown.exit_code == EXIT_ERROR
     assert "수집할 수 있는 메일 계정이 아닙니다" in unknown.output
+
+    again = dpm("mail", "classify", settings=settings)
+    everything = dpm("mail", "classify", "--all", settings=settings)
+    assert again.exit_code == 0, again.output
+    assert "바뀐 스레드 없음" in again.output
+    assert "분류: 스레드 1" in everything.output
 
 
 def test_mail_fetch_계정이_없으면_안내(dpm: Callable[..., Result]) -> None:

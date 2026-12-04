@@ -40,7 +40,10 @@ APP_TABLES = {
     "mail_accounts",
     "mail_threads",
     "mails",
+    "thread_classifications",
+    "mail_classifications",
 }
+CLASSIFICATION_TABLES = {"thread_classifications", "mail_classifications"}
 
 
 def tables(engine: Engine) -> set[str]:
@@ -242,9 +245,48 @@ def test_0007_메일_제약조건과_내리면_메일_테이블만_사라진다(
             conn.execute(text(sql))
 
     alembic(engine, "downgrade", "0006")
-    assert tables(engine) == APP_TABLES - {"mail_accounts", "mail_threads", "mails"} | {
-        "alembic_version"
-    }
+    mail_tables = {"mail_accounts", "mail_threads", "mails"} | CLASSIFICATION_TABLES
+    assert tables(engine) == APP_TABLES - mail_tables | {"alembic_version"}
+
+
+def test_0008_분류_결과는_메일·스레드와_함께_지워지고_프로젝트를_지우면_비워진다(
+    engine: Engine,
+) -> None:
+    now = "'2026-12-04 00:00:00'"
+    with engine.begin() as conn:
+        conn.execute(text(f"INSERT INTO mail_threads VALUES ('t1', 'k', {now}, {now}, 1)"))
+        conn.execute(
+            text(
+                "INSERT INTO projects (id, code, name, type, status, priority, description, "
+                "notion_url, sort_order, created_at, updated_at) VALUES "
+                f"('p1', 'P1', 'P', '', 'active', 'medium', '', '', 1, {now}, {now})"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO thread_classifications VALUES "
+                f"('t1', 'work', 'p1', 'rule', 'h', 1, {now})"
+            )
+        )
+    bad = [
+        f"INSERT INTO thread_classifications VALUES ('t1x', 'work', NULL, 'rule', 'h', 1, {now})",
+        "UPDATE thread_classifications SET category = 'spam' WHERE thread_id = 't1'",
+        "UPDATE thread_classifications SET verdict = 'maybe' WHERE thread_id = 't1'",
+    ]
+    for sql in bad:
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(sql))
+
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM projects WHERE id = 'p1'"))
+        assert conn.execute(text("SELECT project_id FROM thread_classifications")).all() == [
+            (None,)
+        ]
+        conn.execute(text("DELETE FROM mail_threads WHERE id = 't1'"))
+        assert conn.execute(text("SELECT count(*) FROM thread_classifications")).scalar() == 0
+
+    alembic(engine, "downgrade", "0007")
+    assert tables(engine) == APP_TABLES - CLASSIFICATION_TABLES | {"alembic_version"}
 
 
 # ---------------------------------------------------------------- 스냅샷

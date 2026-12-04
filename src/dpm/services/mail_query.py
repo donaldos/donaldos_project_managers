@@ -37,9 +37,23 @@ class MailQueryService:
             except LookupError as exc:
                 raise NotFoundError("메일 스레드를 찾을 수 없습니다") from exc
             mails = uow.mails.in_thread(thread_id)
+            classification = uow.classifications.of_thread(thread_id)
+            mail_classes = uow.classifications.of_mails(thread_id)
         if not mails:
             raise NotFoundError("메일 스레드를 찾을 수 없습니다")
-        return ThreadSummary(thread, tuple(mails))
+        return ThreadSummary(thread, tuple(mails), classification, mail_classes)
+
+    def project_names(self) -> dict[str, str]:
+        """분류 표시·필터용 {프로젝트 id: 이름}. 사용 중인 것부터, 보관된 것도 이름은 보여 준다."""
+        with self._uow_factory() as uow:
+            active = uow.projects.find(archived=False)
+            archived = uow.projects.find(archived=True)
+        return {p.id: p.name for p in (*active, *archived)}
+
+    def active_projects(self) -> list[tuple[str, str]]:
+        """필터 목록용 (id, 이름), 화면 정렬 순."""
+        with self._uow_factory() as uow:
+            return [(p.id, p.name) for p in uow.projects.find(archived=False)]
 
     def total(self) -> int:
         with self._uow_factory() as uow:

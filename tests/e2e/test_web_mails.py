@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient
 
 from dpm.bootstrap import Container
 from dpm.core.config import MailAccount, MailConfig, MeConfig, PathsConfig, Settings
+from dpm.domain.organizations import OrganizationDraft
+from dpm.domain.projects import ProjectDraft
 from tests.fakes.clock import FixedClock
 from tests.fakes.eml import b_word, eml_bytes, eml_with_attachment, write_eml
 
@@ -151,6 +153,55 @@ def test_원문이_사라지면_본문_자리에_알림(
 
     assert "원문 파일이 없습니다" in ok(client, f"/mails/{first_id}/body")
     assert client.get(f"/mails/{first_id}/original").status_code == 404
+
+
+def csrf(client: TestClient) -> str:
+    html = ok(client, "/mails")
+    match = re.search(
+        r'&#34;X-CSRF-Token&#34;: &#34;([\w-]+)&#34;|"X-CSRF-Token": "([\w-]+)"', html
+    )
+    assert match
+    return match.group(1) or match.group(2)
+
+
+def test_분류_표시와_프로젝트·미분류_필터(container: Container, client: TestClient) -> None:
+    org = container.organizations().create(
+        OrganizationDraft(name="고객사", domains="client.example")
+    )
+    container.organizations().create(OrganizationDraft(name="협력사", domains="partner.example"))
+    stt = container.projects().create(ProjectDraft(code="STT", name="음성인식", org_id=org.id))
+    container.mail_ingest().run()
+
+    html = ok(client, "/mails")
+    assert html.count("분류 전</span>") == 3  # 아직 분류 안 함
+
+    res = client.post("/mails/classify", headers={"x-csrf-token": csrf(client)})
+    assert res.status_code == 200
+    assert "분류: 스레드 3 · 프로젝트 2 · 미분류 1 (저신뢰 0)" in res.text
+    assert res.headers["HX-Retarget"] == "#flash"
+
+    html = ok(client, "/mails")
+    assert html.count(f'href="/mails?project={stt.id}"') == 2  # 고객사 자동 도메인
+    assert "미분류</span>" in html  # 협력사 메일: 업무인데 프로젝트 없음
+    assert f'<option value="{stt.id}" >음성인식</option>' in html
+
+    assert subjects(ok(client, f"/mails?project={stt.id}")) == [
+        "Re: STT 연동 문의",
+        "프로젝트 회의",
+    ]
+    assert subjects(ok(client, "/mails?unclassified=1")) == ["지난 회의록"]
+    assert f"project={stt.id}" in ok(client, f"/mails?project={stt.id}&page=1")
+
+    thread_url = re.findall(r'href="(/mails/threads/[\w-]+)"', html)[0]
+    detail = ok(client, thread_url)
+    assert "분류 근거 — 업무 · 규칙 · 음성인식" in detail
+    assert "도메인 client.example +3" in detail
+
+
+def test_다시_분류는_CSRF_토큰이_필요하다(client: TestClient) -> None:
+    ok(client, "/mails")
+
+    assert client.post("/mails/classify").status_code == 403
 
 
 def test_없는_스레드는_404(client: TestClient) -> None:

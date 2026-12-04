@@ -21,6 +21,7 @@ from dpm.core.config import Settings
 from dpm.core.errors import NotFoundError
 from dpm.services.audit import AuditService
 from dpm.services.contacts import ContactService
+from dpm.services.mail_classify import MailClassifyService
 from dpm.services.mail_query import MailQueryService
 from dpm.services.members import ProjectMemberService
 from dpm.services.organizations import OrganizationService
@@ -72,6 +73,8 @@ class WebServices(Protocol):
     def audit(self) -> AuditService: ...
 
     def mail_query(self) -> MailQueryService: ...
+
+    def mail_classify(self) -> MailClassifyService: ...
 
 
 class Lifecycle(Protocol):

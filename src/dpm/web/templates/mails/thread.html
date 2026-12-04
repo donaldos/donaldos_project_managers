@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "mails/_class.html" import class_badge %}
 
 {% block title %}{{ t.subject or "메일" }}{% endblock %}
 
@@ -12,6 +13,8 @@
   <h1>{{ t.subject or "(제목 없음)" }}</h1>
   <p class="muted">{{ t.mails | length }}통 · {{ t.thread.first_at | local_dt }} ~ {{ t.thread.last_at | local_dt }}
     {% if t.awaiting_reply %} · <span class="badge badge-wait">응답 대기</span>{% endif %}</p>
+  <p>분류: {{ class_badge(t.classification, names) }}
+    {% if t.classification %}<span class="muted small">{{ t.classification.category.label }} · {{ t.classification.verdict.label }}</span>{% endif %}</p>
 </section>
 
 {% for m in t.mails %}
@@ -48,6 +51,22 @@
     <a class="btn btn-small" href="/mails/{{ m.id }}/original" download>원문(.eml) 내려받기</a>
     <span class="muted small" title="{{ m.source_ref }}">{{ m.folder.label }}</span>
   </div>
+  {% set mc = t.mail_classes.get(m.id) %}
+  {% if mc %}
+  <details class="why">
+    <summary>분류 근거 — {{ mc.category.label }} · {{ mc.verdict.label }}{% if mc.project_id %} · {{ names.get(mc.project_id, "(삭제된 프로젝트)") }}{% endif %}</summary>
+    {% if mc.candidates %}
+    <ol class="plain">
+      {% for c in mc.candidates %}
+      <li><strong>{{ names.get(c.project_id, "(삭제된 프로젝트)") }}</strong> {{ c.score }}점
+        <span class="muted small">— {{ c.reasons | join(", ") }}</span></li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="muted small">맞는 프로젝트 규칙이 없습니다.{% if mc.verdict.value == "thread" %} 같은 스레드의 다른 메일을 따라 정해졌습니다.{% endif %}</p>
+    {% endif %}
+  </details>
+  {% endif %}
 </article>
 {% endfor %}
 {% endblock %}

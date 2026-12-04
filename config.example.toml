@@ -41,6 +41,19 @@ initial_days = 30            # 처음 수집할 때 거슬러 올라갈 날 수 
 # host = "imap.example.com"
 # user = "me@company.com"   # 비밀번호는 `dpm secret set mail:메일서버`
 
+# 규칙 분류 (ADR 0010). 적지 않으면 아래 기본값. 신호 종류별 가중치만 둔다.
+# 1위 점수 ≥ min_score 이고 1위 − 2위 ≥ min_margin 이면 그 프로젝트, 아니면 저신뢰(미분류)
+[mail.classifier]
+subject_pattern = 3.0        # 제목 패턴(정규식) 일치
+domain = 3.0                 # 고객 도메인 (받은 메일은 보낸 사람, 보낸 메일은 받는 사람)
+keyword_subject = 2.0        # 키워드가 제목에
+keyword_body = 0.5           # 키워드가 첨부 이름·요약에
+participant = 1.0            # 프로젝트 멤버 주소가 참여
+folder = 3.0                 # 관련 폴더에 있는 메일
+exclude = 2.0                # 제외어가 있으면 빼는 점수
+min_score = 3.0
+min_margin = 1.5
+
 [ai]
 enabled = true
 provider = "anthropic"       # anthropic | claude_cli | none

@@ -2,19 +2,23 @@
 
 - 목록은 스레드 단위. 최근 메일이 온 스레드부터.
 - '응답 대기': 스레드의 마지막 메일이 받은 메일(내가 아직 답하지 않음).
-- 프로젝트별·미분류 필터는 분류(2-4) 뒤에 붙는다.
+- 프로젝트별·미분류 필터는 규칙 분류(2-4, ADR 0010) 결과를 쓴다. 미분류 = 업무인데 프로젝트 없음.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from dpm.domain.classification import MailClassification, ThreadClassification
 from dpm.domain.mail_store import Mail, MailDirection, MailThread
 
 PAGE_SIZE = 50
 QUERY_MAX = 100
+ID_MAX = 36
 PERIODS: dict[int, str] = {7: "1주", 30: "1개월", 90: "3개월", 365: "1년"}  # 0 = 전체
+_TRUE = ("1", "true", "on")
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +27,8 @@ class MailFilter:
     sender: str = ""  # 보낸 사람 주소·이름에 들어 있는 글자
     days: int = 0  # 마지막 메일이 최근 며칠 안 (0 = 전체)
     awaiting: bool = False  # 응답 대기만
+    project: str = ""  # 이 프로젝트로 분류된 스레드만 (프로젝트 id)
+    unclassified: bool = False  # 미분류(업무인데 프로젝트 없음)만
     page: int = 1
 
     @classmethod
@@ -33,16 +39,21 @@ class MailFilter:
         sender: str = "",
         days: str = "",
         awaiting: str = "",
+        project: str = "",
+        unclassified: str = "",
         page: str = "",
     ) -> MailFilter:
         """화면 주소의 값(문자열) → 조건. 모르는 값은 기본값으로 (오류를 내지 않음)."""
         period = int(days) if days.isdigit() and int(days) in PERIODS else 0
         number = int(page) if page.isdigit() and int(page) > 0 else 1
+        only_unclassified = unclassified in _TRUE
         return cls(
             query=query.strip()[:QUERY_MAX],
             sender=sender.strip()[:QUERY_MAX],
             days=period,
-            awaiting=awaiting in ("1", "true", "on"),
+            awaiting=awaiting in _TRUE,
+            project="" if only_unclassified else project.strip()[:ID_MAX],
+            unclassified=only_unclassified,
             page=number,
         )
 
@@ -52,15 +63,24 @@ class MailFilter:
 
     @property
     def active(self) -> bool:
-        return bool(self.query or self.sender or self.days or self.awaiting)
+        return bool(
+            self.query
+            or self.sender
+            or self.days
+            or self.awaiting
+            or self.project
+            or self.unclassified
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class ThreadSummary:
-    """목록 한 줄: 스레드와 그 안의 메일들(오래된 것부터)."""
+    """목록 한 줄: 스레드와 그 안의 메일들(오래된 것부터), 분류 결과(아직 없으면 None)."""
 
     thread: MailThread
     mails: tuple[Mail, ...]
+    classification: ThreadClassification | None = None
+    mail_classes: Mapping[str, MailClassification] = field(default_factory=dict)
 
     @property
     def last(self) -> Mail:

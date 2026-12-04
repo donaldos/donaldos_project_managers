@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
+from dpm.domain.classification import MailClassification, ThreadClassification
 from dpm.domain.mail_query import MailFilter, ThreadSummary
 from dpm.domain.mail_store import Mail, MailAccountState, MailThread
 
@@ -38,7 +39,10 @@ class MailRepository(Protocol):
     def find_threads(
         self, filter: MailFilter, *, since: datetime | None, limit: int
     ) -> tuple[list[ThreadSummary], bool]:
-        """조건에 맞는 스레드(최근 것부터)와 더 있는지. since = 마지막 메일이 이 시각 이후."""
+        """조건에 맞는 스레드(최근 것부터, 분류 결과 포함)와 더 있는지.
+
+        since = 마지막 메일이 이 시각 이후.
+        """
         ...
 
     # ------------------------------------------------------------ 스레드
@@ -59,3 +63,33 @@ class MailRepository(Protocol):
     def get_thread(self, thread_id: str) -> MailThread: ...
 
     def update_thread(self, thread: MailThread) -> None: ...
+
+
+class MailClassificationRepository(Protocol):
+    """규칙 분류 결과 (2-4, ADR 0010). `UnitOfWork.classifications` 로 쓴다."""
+
+    def stale_threads(self, rules_hash: str, *, limit: int) -> list[str]:
+        """다시 분류할 스레드: 분류된 적 없음 · 규칙 지문이 다름 · 메일 수가 바뀜. 최근 것부터."""
+        ...
+
+    def save(
+        self,
+        thread: ThreadClassification,
+        mails: Sequence[MailClassification],
+        *,
+        rules_hash: str,
+        mail_count: int,
+        at: datetime,
+    ) -> None:
+        """스레드와 그 메일들의 결과를 덮어쓴다."""
+        ...
+
+    def of_thread(self, thread_id: str) -> ThreadClassification | None: ...
+
+    def of_mails(self, thread_id: str) -> dict[str, MailClassification]:
+        """스레드 안 메일의 결과: {mail_id: 결과}."""
+        ...
+
+    def clear(self) -> int:
+        """모든 분류 결과를 지운다 (전부 다시 분류할 때). 지운 스레드 수."""
+        ...

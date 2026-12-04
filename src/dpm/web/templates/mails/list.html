@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "mails/_class.html" import class_badge %}
 
 {% block title %}메일{% endblock %}
 
@@ -24,16 +25,27 @@
     <option value="{{ d }}" {% if flt.days == d %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
+  <label for="mail-project">프로젝트</label>
+  <select id="mail-project" name="project">
+    <option value="">전체</option>
+    {% for pid, pname in projects %}
+    <option value="{{ pid }}" {% if flt.project == pid %}selected{% endif %}>{{ pname }}</option>
+    {% endfor %}
+  </select>
+  <label class="check"><input type="checkbox" name="unclassified" value="1" {% if flt.unclassified %}checked{% endif %}> 미분류만</label>
   <label class="check"><input type="checkbox" name="awaiting" value="1" {% if flt.awaiting %}checked{% endif %}> 응답 대기만</label>
   <button type="submit" class="btn">적용</button>
   {% if flt.active %}<a class="btn" href="/mails">초기화</a>{% endif %}
+  <button type="button" class="btn" hx-post="/mails/classify" hx-target="#flash"
+          title="규칙(프로젝트 특성·멤버·조직)을 고친 뒤 바로 반영">다시 분류</button>
 </form>
-<p class="hint">응답 대기 = 스레드의 마지막 메일이 받은 메일(내가 아직 답하지 않음). 프로젝트별·미분류 보기는 분류(2-4) 뒤에 생깁니다.</p>
+<p class="hint">응답 대기 = 스레드의 마지막 메일이 받은 메일(내가 아직 답하지 않음).
+  미분류 = 업무 메일인데 프로젝트가 정해지지 않은 스레드. 분류 규칙은 프로젝트 상세의 '특성'에서 고칩니다.</p>
 
 {% if result.items %}
 <table class="table mail-table">
   <thead>
-    <tr><th>제목</th><th>참여자</th><th class="nowrap">통</th><th class="nowrap">마지막</th></tr>
+    <tr><th>제목</th><th class="nowrap">분류</th><th>참여자</th><th class="nowrap">통</th><th class="nowrap">마지막</th></tr>
   </thead>
   <tbody>
   {% for t in result.items %}
@@ -43,6 +55,7 @@
         <a href="/mails/threads/{{ t.thread.id }}">{{ t.subject or "(제목 없음)" }}</a>
         {% if t.has_attachments %}<span class="clip" title="첨부 있음" aria-label="첨부 있음">📎</span>{% endif %}
       </td>
+      <td class="nowrap">{{ class_badge(t.classification, names) }}</td>
       <td class="muted-cell">{{ t.participants | join(", ") }}</td>
       <td class="nowrap">{{ t.mails | length }}</td>
       <td class="nowrap">{{ t.last.at | local_dt }}</td>

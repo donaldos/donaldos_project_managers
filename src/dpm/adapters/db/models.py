@@ -13,6 +13,7 @@ from sqlalchemy import (
     JSON,
     CheckConstraint,
     Date,
+    Float,
     ForeignKey,
     Index,
     MetaData,
@@ -23,6 +24,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from dpm.adapters.db.types import UTCDateTime
+from dpm.domain.classification import MailCategory, Verdict
 from dpm.domain.mail import MailFolderRole
 from dpm.domain.mail_store import MailDirection
 from dpm.domain.members import ProjectRole
@@ -243,6 +245,50 @@ class MailRow(Base):
     attachments: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     fetched_at: Mapped[datetime] = mapped_column(UTCDateTime())
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class ThreadClassificationRow(Base):
+    """스레드 분류 결과 (ADR 0010). rules_hash·mail_count 가 지금과 다르면 다시 분류한다."""
+
+    __tablename__ = "thread_classifications"
+    __table_args__ = (
+        CheckConstraint(_one_of("category", [c.value for c in MailCategory]), name="category"),
+        CheckConstraint(_one_of("verdict", [v.value for v in Verdict]), name="verdict"),
+    )
+
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("mail_threads.id", ondelete="CASCADE"), primary_key=True
+    )
+    category: Mapped[str] = mapped_column(String(10))
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), index=True
+    )
+    verdict: Mapped[str] = mapped_column(String(10))
+    rules_hash: Mapped[str] = mapped_column(String(16))
+    mail_count: Mapped[int] = mapped_column()
+    classified_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
+class MailClassificationRow(Base):
+    """메일 한 통의 분류 결과와 근거. candidates = [{project_id, score, reasons}]."""
+
+    __tablename__ = "mail_classifications"
+    __table_args__ = (
+        CheckConstraint(_one_of("category", [c.value for c in MailCategory]), name="category"),
+        CheckConstraint(_one_of("verdict", [v.value for v in Verdict]), name="verdict"),
+    )
+
+    mail_id: Mapped[str] = mapped_column(
+        ForeignKey("mails.id", ondelete="CASCADE"), primary_key=True
+    )
+    category: Mapped[str] = mapped_column(String(10))
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), index=True
+    )
+    verdict: Mapped[str] = mapped_column(String(10))
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    candidates: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    classified_at: Mapped[datetime] = mapped_column(UTCDateTime())
 
 
 class ProjectRow(Base):

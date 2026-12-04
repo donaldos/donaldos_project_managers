@@ -30,6 +30,7 @@ from dpm.core.clock import SystemClock
 from dpm.core.config import SERVER_HOST, Settings, load_settings, resolve_config_path
 from dpm.core.errors import ConfigError, DpmError
 from dpm.core.logging import configure_logging
+from dpm.domain.classification import Weights
 from dpm.domain.profile import Profile
 from dpm.ports.clock import Clock
 from dpm.ports.health import HealthCheck
@@ -40,6 +41,7 @@ from dpm.services.audit import AuditService
 from dpm.services.contacts import ContactService
 from dpm.services.doctor import DoctorService, MailSourceCheck, SecretsCheck, SkippedCheck
 from dpm.services.jobs import JobRecorder
+from dpm.services.mail_classify import MailClassifyService
 from dpm.services.mail_ingest import AccountSource, MailIngestService
 from dpm.services.mail_query import MailQueryService
 from dpm.services.maintenance import MaintenanceService
@@ -217,6 +219,16 @@ class Container:
             my_addresses=lambda: self.profile().get().emails,
         )
 
+    def mail_classify(self) -> MailClassifyService:
+        c = self.settings().mail.classifier
+        weights = Weights(**c.model_dump())
+        return MailClassifyService(
+            self.uow_factory(),
+            self.clock(),
+            weights,
+            my_addresses=lambda: self.profile().get().emails,
+        )
+
     def mail_query(self) -> MailQueryService:
         return MailQueryService(self.uow_factory(), self.clock(), self.mail_sources())
 
@@ -245,7 +257,7 @@ class Container:
         accounts = [
             (a.name, a.interval_min) for a in self.settings().mail.accounts if a.name in sources
         ]
-        jobs = default_jobs(mail=self.mail_ingest, accounts=accounts)
+        jobs = default_jobs(mail=self.mail_ingest, accounts=accounts, classify=self.mail_classify)
         return JobScheduler(APSchedulerAdapter(), self.job_recorder, jobs)
 
     # ------------------------------------------------------------ 웹

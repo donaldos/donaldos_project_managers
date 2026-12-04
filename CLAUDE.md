@@ -16,7 +16,8 @@ uv run dpm init                   # 설정 파일 생성 마법사 (최초 1회)
 uv run dpm serve --reload         # 개발 서버 http://127.0.0.1:8790
 uv run dpm doctor                 # 설정·DB·비밀값·외부 연결 점검
 uv run dpm export ; uv run dpm import <파일>   # 프로젝트·담당자 내보내기·가져오기 (ADR 0007)
-uv run dpm mail fetch [-a 계정]  # 메일 한 번 수집 (서버가 떠 있으면 주기적으로 자동, ADR 0009)
+uv run dpm mail fetch [-a 계정]  # 메일 한 번 수집+분류 (서버가 떠 있으면 주기적으로 자동, ADR 0009)
+uv run dpm mail classify [--all] # 바뀐 스레드만 규칙 분류 (--all: 처음부터, ADR 0010)
 uv run pytest                     # 전체 테스트 (빠른 것만: -m "not slow")
 uv run ruff check --fix ; uv run ruff format
 uv run mypy src

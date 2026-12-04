@@ -9,6 +9,7 @@ import typer
 from dpm import __version__
 from dpm.core.errors import DpmError
 from dpm.services.doctor import DoctorService
+from dpm.services.mail_classify import MailClassifyService
 from dpm.services.mail_ingest import MailIngestService
 from dpm.services.maintenance import MaintenanceService
 from dpm.services.secrets import SecretService
@@ -30,6 +31,8 @@ class AppServices(Protocol):
     def transfer(self) -> TransferService: ...
 
     def mail_ingest(self) -> MailIngestService: ...
+
+    def mail_classify(self) -> MailClassifyService: ...
 
     def server_running(self) -> bool: ...
 
