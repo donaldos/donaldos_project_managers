@@ -38,9 +38,12 @@ def contact_list(
 
 
 @router.get("/suggest", response_class=HTMLResponse)
-def suggest(request: Request, q: str = "") -> HTMLResponse:
-    """자동완성 — `<datalist>` 안에 넣을 `<option>` 조각."""
-    items = services(request).contacts().search(q)
+def suggest(request: Request, q: str = "", contact: str = "") -> HTMLResponse:
+    """자동완성 — `<datalist>` 안에 넣을 `<option>` 조각.
+
+    검색어는 `q`, 또는 입력란 이름 그대로 `contact` (멤버 추가 폼이 그대로 보낸다).
+    """
+    items = services(request).contacts().search(q or contact)
     return render(request, "contacts/_suggest.html", {"contacts": items, "orgs": _orgs(request)})
 
 
@@ -72,6 +75,7 @@ def detail(request: Request, contact_id: str) -> HTMLResponse:
             "contact": contact,
             "org": orgs.get(contact.org_id) if contact.org_id else None,
             "org_names": {i: o.name for i, o in orgs.items()},
+            "memberships": _memberships(request, contact.id),
             "history": svc.audit().history(Contact.AUDIT_ENTITY, contact.id),
         },
     )
@@ -147,6 +151,17 @@ def _draft(form: dict[str, str]) -> ContactDraft:
         phone=form.get("phone", ""),
         note=form.get("note", ""),
     )
+
+
+def _memberships(request: Request, contact_id: str) -> list[dict[str, Any]]:
+    """참여 프로젝트: [{project, role}] (보관된 프로젝트 포함)."""
+    svc = services(request)
+    projects = {p.id: p for p in svc.projects().find(archived=None)}
+    return [
+        {"project": projects[m.project_id], "role": m.role}
+        for m in svc.members().of_contact(contact_id)
+        if m.project_id in projects
+    ]
 
 
 def _orgs(request: Request) -> dict[str, Organization]:

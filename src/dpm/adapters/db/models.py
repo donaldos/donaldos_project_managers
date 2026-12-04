@@ -13,6 +13,7 @@ from sqlalchemy import JSON, CheckConstraint, Date, ForeignKey, Index, MetaData,
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from dpm.adapters.db.types import UTCDateTime
+from dpm.domain.members import ProjectRole
 from dpm.domain.organizations import OrgKind
 from dpm.domain.projects import Priority, ProjectStatus
 
@@ -134,6 +135,27 @@ class ContactEmailRow(Base):
         ForeignKey("contacts.id", ondelete="CASCADE"), index=True
     )
     position: Mapped[int] = mapped_column(default=0)  # 첫 번째 = 대표 주소
+
+
+class ProjectMemberRow(Base):
+    """프로젝트·담당자 한 쌍 = 역할 하나.
+
+    프로젝트를 지우면 함께 지워지고, 멤버인 담당자는 지울 수 없다.
+    """
+
+    __tablename__ = "project_members"
+    __table_args__ = (
+        CheckConstraint(_one_of("role", [r.value for r in ProjectRole]), name="role"),
+    )
+
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    contact_id: Mapped[str] = mapped_column(
+        ForeignKey("contacts.id", ondelete="RESTRICT"), primary_key=True, index=True
+    )
+    role: Mapped[str] = mapped_column(String(20))
+    added_at: Mapped[datetime] = mapped_column(UTCDateTime())
 
 
 class ProjectRow(Base):

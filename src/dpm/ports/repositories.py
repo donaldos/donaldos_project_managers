@@ -12,6 +12,7 @@ from typing import Protocol
 from dpm.domain.audit import AuditEntry
 from dpm.domain.contacts import Contact
 from dpm.domain.jobs import JobRun
+from dpm.domain.members import ProjectMember
 from dpm.domain.organizations import Organization
 from dpm.domain.projects import Project, ProjectStatus
 
@@ -141,4 +142,26 @@ class ContactRepository(Protocol):
 
     def count_by_org(self, org_id: str) -> int:
         """보관된 것을 포함해 이 조직에 속한 담당자 수."""
+        ...
+
+
+class ProjectMemberRepository(Protocol):
+    """키는 (project_id, contact_id). 프로젝트를 지우면 멤버도 함께 지워진다."""
+
+    def add(self, member: ProjectMember) -> None: ...
+
+    def update(self, member: ProjectMember) -> None:
+        """역할 변경. 없으면 LookupError."""
+        ...
+
+    def delete(self, project_id: str, contact_id: str) -> None: ...
+
+    def get(self, project_id: str, contact_id: str) -> ProjectMember | None: ...
+
+    def for_project(self, project_id: str) -> list[ProjectMember]:
+        """추가한 순."""
+        ...
+
+    def for_contact(self, contact_id: str) -> list[ProjectMember]:
+        """추가한 순."""
         ...

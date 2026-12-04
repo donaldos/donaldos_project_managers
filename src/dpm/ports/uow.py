@@ -17,6 +17,7 @@ from dpm.ports.repositories import (
     ContactRepository,
     JobRunRepository,
     OrganizationRepository,
+    ProjectMemberRepository,
     ProjectRepository,
 )
 
@@ -39,6 +40,9 @@ class UnitOfWork(Protocol):
 
     @property
     def contacts(self) -> ContactRepository: ...
+
+    @property
+    def members(self) -> ProjectMemberRepository: ...
 
     def __enter__(self) -> Self: ...
 

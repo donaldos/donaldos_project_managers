@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 
 from dpm.domain.audit import Auditable, AuditAction, AuditEntry, field_diff
@@ -80,6 +81,12 @@ class AuditService:
         with self._uow_factory() as uow:
             entries = uow.audit.list_for(entity, entity_id)
         return list(reversed(entries))
+
+    def history_of(self, entity_id: str, entities: Iterable[str]) -> list[AuditEntry]:
+        """같은 id 로 묶인 여러 이력(예: 프로젝트 + 프로젝트 멤버)을 합쳐 최근 순으로."""
+        with self._uow_factory() as uow:
+            entries = [e for entity in entities for e in uow.audit.list_for(entity, entity_id)]
+        return sorted(entries, key=lambda e: (e.at, e.id or 0), reverse=True)
 
     def recent(self, *, limit: int = RECENT_LIMIT, entity: str | None = None) -> list[AuditEntry]:
         with self._uow_factory() as uow:

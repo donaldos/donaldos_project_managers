@@ -15,6 +15,7 @@ from typing import Self
 from dpm.domain.audit import AuditEntry
 from dpm.domain.contacts import Contact
 from dpm.domain.jobs import JobRun
+from dpm.domain.members import ProjectMember
 from dpm.domain.organizations import Organization
 from dpm.domain.projects import Project, ProjectStatus
 
@@ -27,6 +28,7 @@ class MemoryStore:
     organizations: dict[str, Organization] = field(default_factory=dict)
     projects: dict[str, Project] = field(default_factory=dict)
     contacts: dict[str, Contact] = field(default_factory=dict)
+    members: dict[tuple[str, str], ProjectMember] = field(default_factory=dict)
     commits: int = 0
 
     def copy(self) -> MemoryStore:
@@ -37,6 +39,7 @@ class MemoryStore:
             organizations=dict(self.organizations),
             projects=dict(self.projects),
             contacts=dict(self.contacts),
+            members=dict(self.members),
             commits=self.commits,
         )
 
@@ -149,6 +152,8 @@ class MemoryProjects:
 
     def delete(self, project_id: str) -> None:
         del self._s.projects[project_id]
+        for key in [k for k in self._s.members if k[0] == project_id]:  # DB 의 ON DELETE CASCADE
+            del self._s.members[key]
 
     def get(self, project_id: str) -> Project | None:
         return self._s.projects.get(project_id)
@@ -227,6 +232,37 @@ class MemoryContacts:
         return sum(1 for c in self._s.contacts.values() if c.org_id == org_id)
 
 
+class MemoryMembers:
+    def __init__(self, s: MemoryStore) -> None:
+        self._s = s
+
+    def add(self, member: ProjectMember) -> None:
+        key = (member.project_id, member.contact_id)
+        if key in self._s.members:
+            raise ValueError(f"중복 멤버: {key}")
+        self._s.members[key] = member
+
+    def update(self, member: ProjectMember) -> None:
+        key = (member.project_id, member.contact_id)
+        if key not in self._s.members:
+            raise LookupError(key)
+        self._s.members[key] = member
+
+    def delete(self, project_id: str, contact_id: str) -> None:
+        del self._s.members[(project_id, contact_id)]
+
+    def get(self, project_id: str, contact_id: str) -> ProjectMember | None:
+        return self._s.members.get((project_id, contact_id))
+
+    def for_project(self, project_id: str) -> list[ProjectMember]:
+        found = [m for m in self._s.members.values() if m.project_id == project_id]
+        return sorted(found, key=lambda m: (m.added_at, m.contact_id))
+
+    def for_contact(self, contact_id: str) -> list[ProjectMember]:
+        found = [m for m in self._s.members.values() if m.contact_id == contact_id]
+        return sorted(found, key=lambda m: (m.added_at, m.project_id))
+
+
 class MemoryUnitOfWork:
     def __init__(self, store: MemoryStore) -> None:
         self._store = store
@@ -239,6 +275,7 @@ class MemoryUnitOfWork:
         self.organizations = MemoryOrganizations(work)
         self.projects = MemoryProjects(work)
         self.contacts = MemoryContacts(work)
+        self.members = MemoryMembers(work)
 
     def __enter__(self) -> Self:
         if self._work is not None:

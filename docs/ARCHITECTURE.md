@@ -74,7 +74,7 @@ domain → (아무것도 의존하지 않음)
 | `organization_domains` ✔ | domain(PK), org_id(FK CASCADE), position | 도메인 하나 = 조직 하나 |
 | `contacts` ✔ | id, name(NOCASE, 동명이인 허용), org_id(FK RESTRICT), title, phone, note, archived_at | 소속 구분은 조직의 kind |
 | `contact_emails` ✔ | email(PK, 소문자), contact_id(FK CASCADE), position(0 = 대표) | 주소 하나 = 담당자 하나 |
-| `project_members` | project_id, contact_id, role | |
+| `project_members` ✔ | project_id(FK CASCADE), contact_id(FK RESTRICT), role(pm/internal/customer/partner), added_at · PK(project_id, contact_id) | 이력 entity=project_member, entity_id=프로젝트 id |
 | `mail_accounts` | id, kind(imap/gmail), host, user, folders, last_uid | 비밀번호는 keyring |
 | `mails` | id, account_id, message_id, thread_id, direction(in/out), from, to, cc, sent_at, subject, summary, notes, deleted_at | 본문 미저장 |
 | `mail_threads` | id, subject_key, last_at | |
@@ -158,6 +158,7 @@ enabled = false
 - **ID 와 표시값 분리**: 연결은 항상 UUID `id`. 사람이 보는 코드·이름은 바꿀 수 있고, 유일해야 하면 `UNIQUE` + `COLLATE NOCASE` 와 서비스 검사를 둘 다 둔다 (서비스 검사는 폼에 필드 오류로 보여 주기 위함).
 - **오류**: 입력 문제는 `domain.errors.InvalidInputError({필드: 메시지})`, 상태 문제는 `InvalidStateError`, 없음은 `core.errors.NotFoundError`(웹 404), 다른 데이터와 충돌은 `ConflictError`. 메시지는 사용자에게 그대로 보여 줄 한국어.
 - **변경 이력**: 생성·수정·보관·복원·삭제를 변경과 **같은 UoW** 에서 `services.audit.record_change` 로 기록한다. 바뀐 것이 없는 수정은 저장도 기록도 하지 않는다. 화면 배치값(정렬 순서 등)은 `audit_fields()` 에서 뺀다. 새 엔티티는 `web/present.py` 의 `ENTITY_LABELS`·`ENTITY_URLS`·`FIELD_LABELS` 에 이름을 추가한다.
+- **하위 항목(예: 프로젝트 멤버)**: 독립 화면 없이 상위 상세 화면 안의 영역(`#members`)을 HTMX 로 다시 그린다. 이력은 상위 id 로 묶고(`Auditable.id` = 상위 id), 상세 화면은 `AuditService.history_of(id, [상위, 하위])` 로 합쳐 보여 준다 — `domain/members.py`·`routers/members.py` 참고.
 - **삭제**: 기본은 보관(soft delete). 완전 삭제는 보관된 항목만, 이름·코드를 직접 입력해 확인(`check_deletable`)하고, 다른 데이터가 참조하면 `ConflictError`. 삭제 이력에는 마지막 값이 남는다.
 - **웹**: 폼은 HTMX(`hx-post`)로 보낸다 — CSRF 헤더가 자동으로 붙는다. 검증 실패 → 폼 조각(`_form.html`)을 오류와 함께 다시 그림, 성공 → `HX-Redirect`, 버튼 동작 실패 → `deps.flash()`(#flash 영역). 라우터에는 서비스 호출과 템플릿 연결만 둔다.
 - **폼 읽기**: `deps.FormData` 의존성 사용 (urlencoded, 표준 라이브러리 파싱 — python-multipart 없음).

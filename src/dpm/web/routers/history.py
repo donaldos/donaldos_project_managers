@@ -24,7 +24,9 @@ def history(request: Request, entity: str = "") -> HTMLResponse:
     projects = svc.projects().find(archived=None)
     titles = {("organization", o.id): o.name for o in orgs}
     titles |= {("project", p.id): f"{p.code} · {p.name}" for p in projects}
-    titles |= {("contact", c.id): c.name for c in svc.contacts().find(archived=None)}
+    titles |= {("project_member", p.id): f"{p.code} · {p.name}" for p in projects}
+    contacts = svc.contacts().find(archived=None)
+    titles |= {("contact", c.id): c.name for c in contacts}
     for e in entries:  # 삭제된 항목은 삭제 이력에 남은 값으로
         if e.action == AuditAction.DELETED:
             titles.setdefault(_key(e), _title_from_diff(e))
@@ -37,7 +39,7 @@ def history(request: Request, entity: str = "") -> HTMLResponse:
             "entity": selected,
             "entities": ENTITY_LABELS,
             "titles": {_key(e): titles.get(_key(e), "(삭제됨)") for e in entries},
-            "org_names": {o.id: o.name for o in orgs},
+            "org_names": {o.id: o.name for o in orgs} | {c.id: c.name for c in contacts},
         },
     )
 

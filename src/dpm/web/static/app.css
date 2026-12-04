@@ -124,6 +124,10 @@ h2 { font-size: 1.1rem; margin: 2rem 0 .75rem; }
 .req { color: var(--danger); }
 .field-error { margin: 0; color: var(--danger); font-size: .85rem; }
 .danger-zone { border-color: var(--danger); }
+.form-inline { grid-template-columns: minmax(14rem, 2fr) minmax(10rem, 1fr) auto; align-items: end; margin-top: 1rem; }
+.form-inline .hint { grid-column: 1 / -1; }
+.table select { font: inherit; padding: .2rem .4rem; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: var(--radius); }
 
 .alert { padding: .7rem 1rem; border-radius: var(--radius); margin: 0 0 1rem; border: 1px solid var(--line); background: var(--surface); }
 .alert-error { border-color: var(--danger); color: var(--danger); }

@@ -34,6 +34,7 @@ APP_TABLES = {
     "projects",
     "contacts",
     "contact_emails",
+    "project_members",
 }
 
 

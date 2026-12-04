@@ -1,0 +1,69 @@
+{% from "_macros.html" import badge, field_error, invalid %}
+{# 프로젝트 멤버 영역. 추가·역할 변경·제외 요청은 이 영역 전체를 다시 받아 바꿔 끼운다. #}
+<section id="members">
+  <h2>멤버</h2>
+  {% if members %}
+  <table class="table">
+    <thead><tr><th>이름</th><th>소속</th><th>이메일</th><th>역할</th>{% if not project.archived %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for row in members %}
+      {% set m, c, org = row.member, row.contact, row.org %}
+      <tr>
+        <td>{% if c %}<a href="/contacts/{{ c.id }}">{{ c.name }}</a>{% if c.title %} <span class="muted">{{ c.title }}</span>{% endif %}{% if c.archived %} <span class="muted">(보관됨)</span>{% endif %}{% else %}—{% endif %}</td>
+        <td>{% if org %}{{ org.name }} {{ badge(org.kind) }}{% else %}—{% endif %}</td>
+        <td>{{ c.primary_email if c and c.primary_email else "—" }}</td>
+        <td>
+          {% if project.archived %}{{ m.role.label }}{% else %}
+          <select name="role" aria-label="{{ c.name if c else '' }} 역할"
+                  hx-post="/projects/{{ project.id }}/members/{{ m.contact_id }}/role"
+                  hx-trigger="change" hx-target="#members" hx-swap="outerHTML">
+            {% for r in roles %}
+            <option value="{{ r.value }}" {% if r == m.role %}selected{% endif %}>{{ r.label }}</option>
+            {% endfor %}
+          </select>
+          {% endif %}
+        </td>
+        {% if not project.archived %}
+        <td class="nowrap">
+          <button class="btn btn-icon" hx-post="/projects/{{ project.id }}/members/{{ m.contact_id }}/remove"
+                  hx-target="#members" hx-swap="outerHTML"
+                  hx-confirm="{{ c.name if c else '이 담당자' }} 님을 멤버에서 뺄까요?">빼기</button>
+        </td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">아직 멤버가 없습니다.</p>
+  {% endif %}
+
+  {% if not project.archived %}
+  <form class="form form-inline" hx-post="/projects/{{ project.id }}/members"
+        hx-target="#members" hx-swap="outerHTML">
+    <div class="field">
+      <label for="member-contact">담당자 추가</label>
+      <input id="member-contact" name="contact" list="member-contact-options" autocomplete="off"
+             value="{{ member_form.get('contact', '') }}" placeholder="이름 또는 이메일" required
+             hx-get="/contacts/suggest" hx-trigger="input changed delay:250ms"
+             hx-target="#member-contact-options" hx-swap="innerHTML"
+             {{ invalid(member_errors, "contact") }}>
+      <datalist id="member-contact-options"></datalist>
+      {{ field_error(member_errors, "contact") }}
+    </div>
+    <div class="field">
+      <label for="member-role">역할</label>
+      <select id="member-role" name="role" {{ invalid(member_errors, "role") }}>
+        <option value="">(소속에 맞게 자동)</option>
+        {% for r in roles %}
+        <option value="{{ r.value }}" {% if member_form.get('role') == r.value %}selected{% endif %}>{{ r.label }}</option>
+        {% endfor %}
+      </select>
+      {{ field_error(member_errors, "role") }}
+    </div>
+    <div class="actions"><button type="submit" class="btn btn-primary">추가</button></div>
+    <p class="hint">담당자는 먼저 <a href="/contacts/new">담당자 화면</a>에서 등록합니다.
+      역할을 비워 두면 소속 조직 구분(내부·고객사·협력사)에 맞춰 정해집니다.</p>
+  </form>
+  {% endif %}
+</section>

@@ -11,17 +11,25 @@ from datetime import date, datetime
 from typing import Any
 
 from dpm.domain.audit import AuditAction, AuditEntry
+from dpm.domain.members import ProjectMember, ProjectRole
 from dpm.domain.organizations import OrgKind
 from dpm.domain.projects import Priority, ProjectStatus
 
 EMPTY = "—"
 LONG_TEXT = 80
 
-ENTITY_LABELS = {"project": "프로젝트", "organization": "조직", "contact": "담당자"}
+MEMBER_ENTITY = ProjectMember.AUDIT_ENTITY
+ENTITY_LABELS = {
+    "project": "프로젝트",
+    "organization": "조직",
+    "contact": "담당자",
+    MEMBER_ENTITY: "프로젝트 멤버",
+}
 ENTITY_URLS = {
     "project": "/projects/{id}",
     "organization": "/organizations/{id}",
     "contact": "/contacts/{id}",
+    MEMBER_ENTITY: "/projects/{id}",
 }
 
 FIELD_LABELS: dict[str, dict[str, str]] = {
@@ -80,12 +88,17 @@ class Change:
     new: str
 
 
-def changes(entry: AuditEntry, org_names: Mapping[str, str] | None = None) -> list[Change]:
-    """diff → [Change]. 생성·삭제는 값이 있는 필드만, 보관·복원은 보여 줄 필요 없음."""
+def changes(entry: AuditEntry, names: Mapping[str, str] | None = None) -> list[Change]:
+    """diff → [Change]. 생성·삭제는 값이 있는 필드만, 보관·복원은 보여 줄 필요 없음.
+
+    names: id → 표시 이름 (조직·담당자). 지워진 항목은 '(삭제된 …)' 으로 보인다.
+    """
     if entry.action in (AuditAction.ARCHIVED, AuditAction.RESTORED):
         return []
+    names = names or {}
+    if entry.entity == MEMBER_ENTITY:
+        return [_member_change(cid, pair, names) for cid, pair in entry.diff.items()]
     labels = FIELD_LABELS.get(entry.entity, {})
-    names = org_names or {}
     result = []
     for name, pair in entry.diff.items():
         if name == "archived_at":
@@ -99,6 +112,21 @@ def changes(entry: AuditEntry, org_names: Mapping[str, str] | None = None) -> li
             )
         )
     return result
+
+
+def _member_change(contact_id: str, pair: list[Any], names: Mapping[str, str]) -> Change:
+    """멤버 이력: 필드 = 담당자 이름, 값 = 역할."""
+    old, new = (_role_label(v) for v in pair)
+    return Change(field=names.get(contact_id, "(삭제된 담당자)"), old=old, new=new)
+
+
+def _role_label(value: Any) -> str:
+    if value is None:
+        return EMPTY
+    try:
+        return ProjectRole(value).label
+    except ValueError:
+        return str(value)
 
 
 def action_label(action: str) -> str:

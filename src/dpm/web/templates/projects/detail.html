@@ -36,8 +36,10 @@
   <dt>등록·수정</dt><dd>{{ project.created_at | local_dt }} · {{ project.updated_at | local_dt }}</dd>
 </dl>
 
+{% include "projects/_members.html" %}
+
 <section>
   <h2>변경 이력</h2>
-  {{ history_table(history, org_names) }}
+  {{ history_table(history, names) }}
 </section>
 {% endblock %}

@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from dpm.core.errors import NotFoundError
+from dpm.core.errors import ConflictError, NotFoundError
 from dpm.core.ids import IdFactory, new_id
 from dpm.domain.audit import AuditAction
 from dpm.domain.contacts import Contact, ContactDraft, ContactFields, email_domain, normalize_email
@@ -120,6 +120,12 @@ class ContactService:
         with self._uow_factory() as uow:
             contact = _require(uow, contact_id)
             contact.check_deletable(confirm)
+            joined = uow.members.for_contact(contact_id)
+            if joined:
+                raise ConflictError(
+                    f"프로젝트 {len(joined)}개의 멤버라 삭제할 수 없습니다. "
+                    "프로젝트 화면에서 먼저 멤버에서 빼세요."
+                )
             uow.contacts.delete(contact_id)
             record_change(uow.audit, AuditAction.DELETED, before=contact, at=now)
             uow.commit()

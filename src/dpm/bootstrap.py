@@ -37,6 +37,7 @@ from dpm.services.contacts import ContactService
 from dpm.services.doctor import DoctorService, SecretsCheck, SkippedCheck
 from dpm.services.jobs import JobRecorder
 from dpm.services.maintenance import MaintenanceService
+from dpm.services.members import ProjectMemberService
 from dpm.services.organizations import OrganizationService
 from dpm.services.projects import ProjectService
 from dpm.services.secrets import SecretService
@@ -138,6 +139,9 @@ class Container:
 
     def contacts(self) -> ContactService:
         return ContactService(self.uow_factory(), self.clock())
+
+    def members(self) -> ProjectMemberService:
+        return ProjectMemberService(self.uow_factory(), self.clock())
 
     def audit(self) -> AuditService:
         return AuditService(self.uow_factory())

@@ -21,11 +21,20 @@ from dpm.core.config import Settings
 from dpm.core.errors import NotFoundError
 from dpm.services.audit import AuditService
 from dpm.services.contacts import ContactService
+from dpm.services.members import ProjectMemberService
 from dpm.services.organizations import OrganizationService
 from dpm.services.projects import ProjectService
 from dpm.web import present
 from dpm.web.deps import render
-from dpm.web.routers import contacts, health, history, organizations, pages, projects
+from dpm.web.routers import (
+    contacts,
+    health,
+    history,
+    members,
+    organizations,
+    pages,
+    projects,
+)
 from dpm.web.security import CsrfMiddleware, LocalHostGuard, SecurityHeadersMiddleware
 
 WEB_DIR = Path(__file__).resolve().parent
@@ -43,6 +52,8 @@ class WebServices(Protocol):
     def organizations(self) -> OrganizationService: ...
 
     def contacts(self) -> ContactService: ...
+
+    def members(self) -> ProjectMemberService: ...
 
     def audit(self) -> AuditService: ...
 
@@ -112,6 +123,7 @@ def create_app(services: WebServices, *, lifecycle: Sequence[Lifecycle] = ()) ->
     app.include_router(health.router)
     app.include_router(pages.router)
     app.include_router(projects.router)
+    app.include_router(members.router)
     app.include_router(organizations.router)
     app.include_router(contacts.router)
     app.include_router(history.router)

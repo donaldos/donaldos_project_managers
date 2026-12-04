@@ -36,6 +36,21 @@
 </dl>
 
 <section>
+  <h2>참여 프로젝트</h2>
+  {% if memberships %}
+  <ul class="plain">
+    {% for row in memberships %}
+    <li><a href="/projects/{{ row.project.id }}">{{ row.project.code }} · {{ row.project.name }}</a>
+      <span class="badge">{{ row.role.label }}</span>
+      {% if row.project.archived %}<span class="muted">(보관됨)</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">참여 중인 프로젝트가 없습니다.</p>
+  {% endif %}
+</section>
+
+<section>
   <h2>변경 이력</h2>
   {{ history_table(history, org_names) }}
 </section>
