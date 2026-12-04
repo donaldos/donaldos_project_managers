@@ -34,6 +34,16 @@ class Address:
 
 
 @dataclass(frozen=True, slots=True)
+class Attachment:
+    """첨부 메타데이터만 (내용은 원문에). size 는 바이트, 인코딩 전 크기의 근사값."""
+
+    filename: str
+    content_type: str = "application/octet-stream"
+    size: int = 0
+    inline: bool = False  # 본문에 끼워 넣은 그림(서명 이미지 등)
+
+
+@dataclass(frozen=True, slots=True)
 class RawMail:
     """소스에서 읽은 메일 한 통의 헤더.
 
@@ -53,6 +63,7 @@ class RawMail:
     in_reply_to: str = ""
     references: tuple[str, ...] = ()
     size: int = 0
+    attachments: tuple[Attachment, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

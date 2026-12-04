@@ -190,6 +190,40 @@ def test_doctor_eml_폴더_계정을_읽기_전용으로_점검한다(
     assert not settings.db_path.exists()
 
 
+def test_mail_fetch는_eml_폴더에서_가져와_DB_에_저장한다(
+    dpm: Callable[..., Result], tmp_path: Path
+) -> None:
+    mail_root = tmp_path / "MailBackup"
+    now = FixedClock().now()
+    write_eml(
+        mail_root, "Inbox/a.eml", eml_bytes(message_id="<a@x>"), mtime=now - timedelta(hours=1)
+    )
+    write_eml(
+        mail_root, "Trash/t.eml", eml_bytes(message_id="<t@x>"), mtime=now - timedelta(hours=1)
+    )
+    settings = Settings(
+        paths=PathsConfig(data_dir=tmp_path / "data"),
+        mail=MailConfig(accounts=[MailAccount(name="회사", kind="eml_dir", path=mail_root)]),
+    )
+
+    first = dpm("mail", "fetch", settings=settings)
+    second = dpm("mail", "fetch", "--account", "회사", settings=settings)
+    unknown = dpm("mail", "fetch", "--account", "없음", settings=settings)
+
+    assert first.exit_code == 0, first.output
+    assert "회사: 새 메일 1 · 중복 0" in first.output  # 휴지통은 읽지 않음
+    assert "회사: 새 메일 0" in second.output
+    assert unknown.exit_code == EXIT_ERROR
+    assert "수집할 수 있는 메일 계정이 아닙니다" in unknown.output
+
+
+def test_mail_fetch_계정이_없으면_안내(dpm: Callable[..., Result]) -> None:
+    result = dpm("mail", "fetch")
+
+    assert result.exit_code == EXIT_ERROR
+    assert "수집할 메일 계정이 없습니다" in result.output
+
+
 def test_doctor_설정_파일이_없으면_실패(dpm: Callable[..., Result], tmp_path: Path) -> None:
     result = dpm("doctor", config_path=tmp_path / "없음.toml", settings=None)
 

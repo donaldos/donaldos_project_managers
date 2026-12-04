@@ -48,7 +48,7 @@ src/dpm/
 │                    #   classification, issues, todos, schedules, suggestions, reports, backup
 ├── web/             # app.py(팩토리), routers/, templates/, static/, security.py
 ├── worker/          # scheduler.py, jobs.py (수집·동기화·백업)
-├── cli/             # Typer 명령 (secret, init, serve, doctor, migrate, backup, restore, export, import)
+├── cli/             # Typer 명령 (secret, init, serve, doctor, migrate, backup, restore, export, import, mail fetch)
 │                    #   서비스는 ctx.obj(AppServices)로 받음
 └── bootstrap.py     # composition root + 콘솔 진입점 `dpm` (ADR 0005)
 ```
@@ -75,9 +75,9 @@ domain → (아무것도 의존하지 않음)
 | `contacts` ✔ | id, name(NOCASE, 동명이인 허용), org_id(FK RESTRICT), title, phone, note, archived_at | 소속 구분은 조직의 kind |
 | `contact_emails` ✔ | email(PK, 소문자), contact_id(FK CASCADE), position(0 = 대표) | 주소 하나 = 담당자 하나 |
 | `project_members` ✔ | project_id(FK CASCADE), contact_id(FK RESTRICT), role(pm/internal/customer/partner), added_at · PK(project_id, contact_id) | 이력 entity=project_member, entity_id=프로젝트 id |
-| `mail_accounts` | id, name(설정의 계정 이름), cursor(소스별 이어받기 위치, 불투명 문자열), first_fetch_at | 계정 정의는 설정 파일, DB 는 수집 상태만 · 비밀번호는 keyring |
-| `mails` | id, account_id, source_ref(원문 위치: eml_dir 은 상대 경로), message_id, thread_id, direction(in/out), from, to, cc, sent_at, subject, summary, notes, deleted_at | 본문 미저장 (원문은 소스에, ADR 0009) |
-| `mail_threads` | id, subject_key, last_at | |
+| `mail_accounts` ✔ | name(PK, 설정의 계정 이름), cursor(소스별 이어받기 위치, 불투명 문자열), first_fetch_at, last_fetch_at | 계정 정의는 설정 파일, DB 는 수집 상태만 · 비밀번호는 keyring |
+| `mails` ✔ | id, account, source_ref(원문 위치: eml_dir 은 상대 경로), folder(inbox/sent), direction(in/out), message_id(UNIQUE), thread_id(FK RESTRICT), subject, from_email·from_name, to_addrs·cc_addrs(JSON), sent_at, in_reply_to, references(JSON), size, attachments(JSON 메타), fetched_at, deleted_at | 본문 미저장 (원문은 소스에, ADR 0009) · 요약·메모 열은 2-3 에서 |
+| `mail_threads` ✔ | id, subject_key, first_at, last_at, mail_count | 묶는 규칙은 `domain/threading.py` |
 | `mail_project_links` | mail_id, project_id, source(rule/ai/manual), score, reason | 수동이 우선 |
 | `issues` | id, project_id, title, body, severity, status, assignee_id, due, resolved_at | |
 | `issue_events` | issue_id, action, field, old, new, at | 변경 이력 |

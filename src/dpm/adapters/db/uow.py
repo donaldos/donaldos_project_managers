@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from dpm.adapters.db.contacts import SqlContactRepository
+from dpm.adapters.db.mails import SqlMailRepository
 from dpm.adapters.db.members import SqlProjectMemberRepository
 from dpm.adapters.db.profile import SqlProfileRepository
 from dpm.adapters.db.repositories import (
@@ -35,6 +36,7 @@ class SqlAlchemyUnitOfWork:
     members: SqlProjectMemberRepository
     traits: SqlProjectTraitRepository
     profile: SqlProfileRepository
+    mails: SqlMailRepository
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
@@ -54,6 +56,7 @@ class SqlAlchemyUnitOfWork:
         self.members = SqlProjectMemberRepository(session)
         self.traits = SqlProjectTraitRepository(session)
         self.profile = SqlProfileRepository(session)
+        self.mails = SqlMailRepository(session)
         return self
 
     def __exit__(

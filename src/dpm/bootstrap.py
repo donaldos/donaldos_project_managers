@@ -40,6 +40,7 @@ from dpm.services.audit import AuditService
 from dpm.services.contacts import ContactService
 from dpm.services.doctor import DoctorService, MailSourceCheck, SecretsCheck, SkippedCheck
 from dpm.services.jobs import JobRecorder
+from dpm.services.mail_ingest import AccountSource, MailIngestService
 from dpm.services.maintenance import MaintenanceService
 from dpm.services.members import ProjectMemberService
 from dpm.services.organizations import OrganizationService
@@ -205,6 +206,16 @@ class Container:
 
     # ------------------------------------------------------------ 메일
 
+    def mail_ingest(self) -> MailIngestService:
+        days = {a.name: a.initial_days for a in self.settings().mail.accounts}
+        plans = [AccountSource(s, days.get(s.name, 30)) for s in self.mail_sources()]
+        return MailIngestService(
+            self.uow_factory(),
+            self.clock(),
+            plans,
+            my_addresses=lambda: self.profile().get().emails,
+        )
+
     def mail_sources(self) -> list[MailSource]:
         """설정의 메일 계정 중 수집할 수 있는 것 (지금은 eml_dir 만 — ADR 0009)."""
         sources: list[MailSource] = []
@@ -226,7 +237,12 @@ class Container:
         return JobRecorder(self.uow_factory(), self.clock())
 
     def scheduler(self) -> JobScheduler:
-        return JobScheduler(APSchedulerAdapter(), self.job_recorder, default_jobs())
+        sources = {s.name for s in self.mail_sources()}
+        accounts = [
+            (a.name, a.interval_min) for a in self.settings().mail.accounts if a.name in sources
+        ]
+        jobs = default_jobs(mail=self.mail_ingest, accounts=accounts)
+        return JobScheduler(APSchedulerAdapter(), self.job_recorder, jobs)
 
     # ------------------------------------------------------------ 웹
 

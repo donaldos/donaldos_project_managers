@@ -47,6 +47,39 @@ def eml_bytes(
     return head + CRLF + CRLF + body + CRLF
 
 
+def eml_with_attachment(filename_header: str, data: bytes = b"PDFDATA" * 100) -> bytes:
+    """첨부 하나 + 본문 그림(inline) 하나가 있는 multipart 메일.
+
+    filename_header 는 이미 인코딩된 값 (예: 'filename="=?UTF-8?B?...?="').
+    """
+    body = CRLF.join(
+        [
+            b"--B",
+            b"Content-Type: text/plain; charset=utf-8",
+            b"",
+            b"see attached",
+            b"--B",
+            b"Content-Type: image/png",
+            b'Content-Disposition: inline; filename="logo.png"',
+            b"Content-Transfer-Encoding: base64",
+            b"",
+            base64.b64encode(b"PNG" * 10),
+            b"--B",
+            b"Content-Type: application/pdf",
+            b"Content-Disposition: attachment; " + filename_header.encode(),
+            b"Content-Transfer-Encoding: base64",
+            b"",
+            base64.b64encode(data),
+            b"--B--",
+        ]
+    )
+    head = eml_bytes(body=b"").split(CRLF + CRLF)[0]
+    head = head.replace(
+        b"Content-Type: text/plain; charset=utf-8", b'Content-Type: multipart/mixed; boundary="B"'
+    )
+    return head + CRLF + CRLF + body + CRLF
+
+
 def write_eml(root: Path, ref: str, data: bytes, *, mtime: datetime) -> Path:
     """root/ref 에 쓰고 파일 수정 시각을 mtime 으로 맞춘다."""
     path = root / ref

@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dpm.adapters.mail import headers
+from dpm.adapters.mail.attachments import read_attachments
 from dpm.core.errors import MailSourceError
 from dpm.domain.mail import (
     FetchBatch,
@@ -121,7 +122,7 @@ class EmlDirSource:
             when = mail.sent_at or entry.mtime
             if not_before is not None and when < not_before:
                 continue
-            mails.append(mail)
+            mails.append(self._with_attachments(entry, mail))
 
         if skipped:
             log.warning("eml 건너뜀", extra={"account": self._name, "count": len(skipped)})
@@ -205,6 +206,16 @@ class EmlDirSource:
                     continue
                 ref = path.relative_to(self._root).as_posix()
                 yield _Entry(st.st_mtime_ns, ref, role, path, st.st_size)
+
+    def _with_attachments(self, entry: _Entry, mail: RawMail) -> RawMail:
+        """첨부 메타는 메일 전체를 읽어야 하므로 수집할 메일에만. 실패해도 메일은 남긴다."""
+        try:
+            with entry.path.open("rb") as fp:
+                found = read_attachments(fp)
+        except Exception:  # 본문 구조가 깨진 메일 — 헤더만으로 수집
+            log.warning("첨부 정보를 읽지 못함", extra={"account": self._name, "ref": entry.ref})
+            return mail
+        return replace(mail, attachments=found)
 
     def _read(self, entry: _Entry) -> RawMail:
         with entry.path.open("rb") as fp:

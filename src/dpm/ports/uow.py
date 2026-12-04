@@ -11,6 +11,7 @@ from collections.abc import Callable
 from types import TracebackType
 from typing import Protocol, Self
 
+from dpm.ports.mail_store import MailRepository
 from dpm.ports.repositories import (
     AppMetaRepository,
     AuditLogRepository,
@@ -51,6 +52,9 @@ class UnitOfWork(Protocol):
 
     @property
     def profile(self) -> ProfileRepository: ...
+
+    @property
+    def mails(self) -> MailRepository: ...
 
     def __enter__(self) -> Self: ...
 

@@ -37,6 +37,9 @@ APP_TABLES = {
     "contact_emails",
     "project_members",
     "project_traits",
+    "mail_accounts",
+    "mail_threads",
+    "mails",
 }
 
 
@@ -211,6 +214,37 @@ def test_0006_기존_프로젝트는_빈_Notion_링크로_남고_내리면_열�
     assert "notion_url" not in columns
     with raw_engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM projects")).scalar() == 1
+
+
+def test_0007_메일_제약조건과_내리면_메일_테이블만_사라진다(engine: Engine) -> None:
+    now = "'2026-12-04 00:00:00'"
+    thread = f"INSERT INTO mail_threads VALUES ('t1', 'k', {now}, {now}, 1)"
+    mail = (
+        "INSERT INTO mails (id, account, source_ref, folder, direction, message_id, thread_id, "
+        'subject, from_email, from_name, to_addrs, cc_addrs, in_reply_to, "references", size, '
+        "attachments, fetched_at) VALUES ('{id}', 'a', 'r', '{folder}', '{dir}', '{mid}', "
+        "'{thread}', '', '', '', '[]', '[]', '', '[]', 0, '[]', " + now + ")"
+    )
+    ok = {"folder": "inbox", "dir": "in", "thread": "t1"}
+    with engine.begin() as conn:
+        conn.execute(text(thread))
+        conn.execute(text(mail.format(id="m1", mid="x@y", **ok)))
+
+    bad = [
+        mail.format(id="m2", mid="x@y", **ok),  # 같은 Message-ID
+        mail.format(id="m3", mid="z", **(ok | {"folder": "trash"})),  # 폴더 값
+        mail.format(id="m4", mid="w", **(ok | {"dir": "both"})),  # 방향 값
+        mail.format(id="m5", mid="v", **(ok | {"thread": "none"})),  # 없는 스레드
+        "DELETE FROM mail_threads WHERE id = 't1'",  # 메일이 쓰는 스레드
+    ]
+    for sql in bad:
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(sql))
+
+    alembic(engine, "downgrade", "0006")
+    assert tables(engine) == APP_TABLES - {"mail_accounts", "mail_threads", "mails"} | {
+        "alembic_version"
+    }
 
 
 # ---------------------------------------------------------------- 스냅샷

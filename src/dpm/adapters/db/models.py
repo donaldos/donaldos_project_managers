@@ -23,6 +23,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from dpm.adapters.db.types import UTCDateTime
+from dpm.domain.mail import MailFolderRole
+from dpm.domain.mail_store import MailDirection
 from dpm.domain.members import ProjectRole
 from dpm.domain.organizations import OrgKind
 from dpm.domain.projects import Priority, ProjectStatus
@@ -183,6 +185,64 @@ class ProjectTraitRow(Base):
     kind: Mapped[str] = mapped_column(String(20))
     value: Mapped[str] = mapped_column(String(200, collation="NOCASE"))
     added_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
+class MailAccountRow(Base):
+    """계정별 수집 상태. 계정 정의는 설정 파일에 있고 여기는 '어디까지 읽었나' 만."""
+
+    __tablename__ = "mail_accounts"
+
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
+    cursor: Mapped[str | None] = mapped_column(Text)
+    first_fetch_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    last_fetch_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class MailThreadRow(Base):
+    __tablename__ = "mail_threads"
+    __table_args__ = (Index(None, "subject_key", "last_at"),)
+
+    id: Mapped[str] = mapped_column(String(ID_LEN), primary_key=True)
+    subject_key: Mapped[str] = mapped_column(Text)
+    first_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    last_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    mail_count: Mapped[int] = mapped_column(default=1)
+
+
+class MailRow(Base):
+    """메일 한 통 = 헤더·첨부 메타·원문 위치. 본문은 저장하지 않는다 (데이터 원칙 3).
+
+    to/cc 는 [[email, name], ...], attachments 는 [{filename, content_type, size, inline}].
+    """
+
+    __tablename__ = "mails"
+    __table_args__ = (
+        CheckConstraint(_one_of("folder", [f.value for f in MailFolderRole]), name="folder"),
+        CheckConstraint(_one_of("direction", [d.value for d in MailDirection]), name="direction"),
+        Index(None, "sent_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(ID_LEN), primary_key=True)
+    account: Mapped[str] = mapped_column(String(100), index=True)
+    source_ref: Mapped[str] = mapped_column(Text)
+    folder: Mapped[str] = mapped_column(String(10))
+    direction: Mapped[str] = mapped_column(String(3))
+    message_id: Mapped[str] = mapped_column(String(500), unique=True)
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("mail_threads.id", ondelete="RESTRICT"), index=True
+    )
+    subject: Mapped[str] = mapped_column(Text, default="")
+    from_email: Mapped[str] = mapped_column(String(254), default="", index=True)
+    from_name: Mapped[str] = mapped_column(String(200), default="")
+    to_addrs: Mapped[list[list[str]]] = mapped_column(JSON, default=list)
+    cc_addrs: Mapped[list[list[str]]] = mapped_column(JSON, default=list)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    in_reply_to: Mapped[str] = mapped_column(String(500), default="", index=True)
+    references: Mapped[list[str]] = mapped_column(JSON, default=list)
+    size: Mapped[int] = mapped_column(default=0)
+    attachments: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    fetched_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class ProjectRow(Base):
