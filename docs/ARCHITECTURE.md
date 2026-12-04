@@ -124,12 +124,13 @@ host = "imap.example.com"
 user = "me@company.com"
 folders = { inbox = "INBOX", sent = "auto" }
 interval_min = 10            # 비밀번호는 `dpm secret set mail:회사`
+initial_days = 30            # 첫 수집 기간(일), 그 뒤로는 이어받기
 
 [ai]
 enabled = true
 provider = "anthropic"       # anthropic | claude_cli | none
 model_fast = "claude-haiku-4-5"
-send_body = true             # false면 제목·메타만 전송
+send_body = false            # true면 메일 본문도 AI로 전송 (기본: 제목·메타만, ADR 0008)
 daily_budget_usd = 1.0
 
 [calendar]

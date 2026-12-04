@@ -30,12 +30,13 @@ host = "imap.example.com"
 user = "me@company.com"
 folders = { inbox = "INBOX", sent = "auto" }   # sent = "auto" 면 보낸편지함을 자동으로 찾는다
 interval_min = 10            # 비밀번호는 `dpm secret set mail:회사`
+initial_days = 30            # 처음 수집할 때 거슬러 올라갈 날 수 (1~365). 그 뒤로는 이어받기
 
 [ai]
 enabled = true
 provider = "anthropic"       # anthropic | claude_cli | none
 model_fast = "claude-haiku-5-5"
-send_body = true             # false 면 제목·메타데이터만 전송
+send_body = false            # true 면 메일 본문도 AI 로 보낸다 (기본: 제목·메타데이터만, ADR 0008)
 daily_budget_usd = 1.0
 
 [calendar]

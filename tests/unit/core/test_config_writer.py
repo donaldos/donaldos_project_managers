@@ -61,7 +61,9 @@ def test_메일_계정과_AI_설정을_포함한다() -> None:
     assert s.me.emails == ["me@company.com", "alias@company.com"]
     assert s.server.port == 9001
     assert (s.ai.enabled, s.ai.provider) == (True, "anthropic")
+    assert s.ai.send_body is False  # ADR 0008
     [account] = s.mail.accounts
+    assert account.initial_days == 30
     assert (account.name, account.host, account.user) == (
         "회사",
         "imap.company.com",

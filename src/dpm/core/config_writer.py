@@ -98,6 +98,7 @@ def render_config(answers: InitAnswers) -> str:
             f"user = {toml_str(acc.user)}",
             'folders = { inbox = "INBOX", sent = "auto" }',
             "interval_min = 10",
+            "initial_days = 30            # 처음 수집할 때 거슬러 올라갈 날 수",
             "",
         ]
     lines += [
@@ -105,7 +106,7 @@ def render_config(answers: InitAnswers) -> str:
         f"enabled = {ai_enabled}",
         f"provider = {toml_str(answers.ai_provider)}",
         f"model_fast = {toml_str(AIConfig().model_fast)}",
-        "send_body = true             # false 면 제목·메타데이터만 전송",
+        "send_body = false            # true 면 메일 본문도 AI 로 보낸다 (기본: 제목·메타데이터만)",
         "daily_budget_usd = 1.0",
         "",
         "[calendar]",

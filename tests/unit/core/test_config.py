@@ -125,6 +125,16 @@ def test_저장소의_config_example_toml은_유효하다() -> None:
     s = load_settings(REPO_ROOT / "config.example.toml")
 
     assert s.mail.accounts[0].name == "회사"
+    assert s.mail.accounts[0].initial_days == 30
+    assert s.ai.send_body is False
+
+
+def test_메일_본문은_기본으로_AI_에_보내지_않고_첫_수집은_30일(tmp_path: Path) -> None:
+    """ADR 0008: 적지 않으면 본문 전송 꺼짐, 첫 수집 30일."""
+    s = load_settings(write_config(tmp_path, '[[mail.accounts]]\nname = "회사"\nhost = "h"\n'))
+
+    assert s.ai.send_body is False
+    assert s.mail.accounts[0].initial_days == 30
 
 
 def test_빈_파일이면_모두_기본값이다(tmp_path: Path) -> None:
@@ -212,6 +222,11 @@ def test_TOML_문법_오류는_ConfigError(tmp_path: Path) -> None:
             '[[mail.accounts]]\nname = "회사"\nhost = "a"\ninterval_min = 0\n',
             "interval_min",
             id="수집_주기_0",
+        ),
+        pytest.param(
+            '[[mail.accounts]]\nname = "회사"\nhost = "a"\ninitial_days = 400\n',
+            "initial_days",
+            id="첫_수집_기간_1년_초과",
         ),
     ],
 )

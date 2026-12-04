@@ -79,6 +79,8 @@ class MailAccount(_Section):
     user: str = ""
     folders: MailFolders = Field(default_factory=MailFolders)
     interval_min: int = Field(default=10, ge=1)
+    # 처음 수집할 때 거슬러 올라갈 기간. 그 뒤로는 마지막 위치부터 이어받는다 (ADR 0008)
+    initial_days: int = Field(default=30, ge=1, le=365)
 
     @model_validator(mode="after")
     def _imap_needs_host(self) -> Self:
@@ -103,7 +105,8 @@ class AIConfig(_Section):
     enabled: bool = True
     provider: Literal["anthropic", "claude_cli", "none"] = "anthropic"
     model_fast: str = "claude-haiku-5-5"
-    send_body: bool = True  # false 면 제목·메타데이터만 전송
+    # 메일 본문을 AI 로 보낼지. 기본은 보내지 않음(제목·메타데이터만) — ADR 0008
+    send_body: bool = False
     daily_budget_usd: float = Field(default=1.0, ge=0)
 
 
