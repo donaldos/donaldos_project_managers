@@ -13,12 +13,14 @@ from dpm.adapters.db.models import (
     MailClassificationRow,
     MailRow,
     MailThreadRow,
+    ThreadAssignmentRow,
     ThreadClassificationRow,
 )
 from dpm.domain.classification import (
     Candidate,
     MailCategory,
     MailClassification,
+    ThreadAssignment,
     ThreadClassification,
     Verdict,
 )
@@ -84,12 +86,52 @@ class SqlMailClassificationRepository:
         return None if row is None else thread_classification(row)
 
     def of_mails(self, thread_id: str) -> dict[str, MailClassification]:
+        return self.of_threads([thread_id])
+
+    def of_threads(self, thread_ids: Sequence[str]) -> dict[str, MailClassification]:
+        if not thread_ids:
+            return {}
         stmt = (
             select(MailClassificationRow)
             .join(MailRow, MailRow.id == MailClassificationRow.mail_id)
-            .where(MailRow.thread_id == thread_id)
+            .where(MailRow.thread_id.in_(list(thread_ids)))
         )
         return {r.mail_id: _mail_classification(r) for r in self._s.scalars(stmt)}
+
+    def count_unclassified(self) -> int:
+        tc = ThreadClassificationRow
+        stmt = (
+            select(func.count())
+            .select_from(tc)
+            .where(tc.category == MailCategory.WORK.value, tc.project_id.is_(None))
+        )
+        return int(self._s.scalar(stmt) or 0)
+
+    # ------------------------------------------------------------ 사람의 지정
+
+    def assignment(self, thread_id: str) -> ThreadAssignment | None:
+        row = self._s.get(ThreadAssignmentRow, thread_id)
+        if row is None:
+            return None
+        return ThreadAssignment(row.thread_id, row.project_id, row.assigned_at)
+
+    def assign(self, assignment: ThreadAssignment) -> None:
+        self._s.merge(
+            ThreadAssignmentRow(
+                thread_id=assignment.thread_id,
+                project_id=assignment.project_id,
+                assigned_at=assignment.assigned_at,
+            )
+        )
+        self._s.flush()
+
+    def unassign(self, thread_id: str) -> bool:
+        row = self._s.get(ThreadAssignmentRow, thread_id)
+        if row is None:
+            return False
+        self._s.delete(row)
+        self._s.flush()
+        return True
 
     def clear(self) -> int:
         count = self._s.scalar(select(func.count()).select_from(ThreadClassificationRow)) or 0

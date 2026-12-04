@@ -9,6 +9,7 @@
     <h1>메일</h1>
     <p class="muted">스레드(대화) 단위 · 최근 메일이 온 것부터{% if total is not none %} · 모두 {{ total }}통{% endif %}</p>
   </div>
+  <a class="btn" href="/mails/unclassified">미분류함{% if unclassified_count %} <span class="badge badge-unclassified">{{ unclassified_count }}</span>{% endif %}</a>
 </section>
 
 <form method="get" action="/mails" class="filter mail-filter" role="search">

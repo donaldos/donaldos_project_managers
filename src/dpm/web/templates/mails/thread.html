@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "mails/_class.html" import class_badge %}
+{% from "mails/_class.html" import class_badge, assign_form %}
 
 {% block title %}{{ t.subject or "메일" }}{% endblock %}
 
@@ -15,6 +15,7 @@
     {% if t.awaiting_reply %} · <span class="badge badge-wait">응답 대기</span>{% endif %}</p>
   <p>분류: {{ class_badge(t.classification, names) }}
     {% if t.classification %}<span class="muted small">{{ t.classification.category.label }} · {{ t.classification.verdict.label }}</span>{% endif %}</p>
+  {{ assign_form(t.thread.id, projects, names, current=t.classification) }}
 </section>
 
 {% for m in t.mails %}

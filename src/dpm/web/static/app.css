@@ -186,6 +186,10 @@ details summary { cursor: pointer; color: var(--muted); margin: .5rem 0; }
 .why { margin-top: .5rem; font-size: .88rem; }
 .why summary { cursor: pointer; color: var(--muted); }
 .why ol { margin: .4rem 0 0; }
+/* 수동 지정 (2-7) */
+.assign { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-top: .4rem; }
+.assign form.inline { display: inline-flex; gap: .3rem; align-items: center; margin: 0; }
+.assign select { max-width: 14rem; }
 
 /* HTMX 요청 중 표시 (htmx 기본 인디케이터 스타일 대신 — CSP) */
 .htmx-indicator { opacity: 0; transition: opacity 200ms ease-in; }

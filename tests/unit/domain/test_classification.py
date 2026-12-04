@@ -11,6 +11,7 @@ from dpm.domain.classification import (
     MailCategory,
     ProjectRules,
     RuleSet,
+    ThreadAssignment,
     Verdict,
     Weights,
     classify_mail,
@@ -236,10 +237,35 @@ def test_저신뢰만_있으면_미분류() -> None:
 
 
 def test_수동_지정이_이긴다() -> None:
-    thread, results = classify_thread("t", [mail(subject="[STT] 회의")], RULES, manual="crm")
+    mails = [mail(1, subject="[STT] 회의"), mail(2, sender="news@shop.example")]
 
-    assert (thread.project_id, thread.verdict) == ("crm", Verdict.MANUAL)
-    assert results[0].project_id == "stt"  # 메일 단위 근거는 규칙 그대로
+    thread, results = classify_thread(
+        "t", mails, RULES, assignment=ThreadAssignment("t", "crm", T0)
+    )
+
+    assert (thread.category, thread.project_id, thread.verdict) == (
+        MailCategory.WORK,
+        "crm",
+        Verdict.MANUAL,
+    )
+    assert [(r.project_id, r.verdict) for r in results] == [
+        ("stt", Verdict.RULE),  # 메일 단위 근거는 규칙 그대로
+        ("crm", Verdict.THREAD),  # 프로젝트 없던 메일은 지정을 따른다
+    ]
+
+
+def test_업무_아님_지정은_미분류에서_뺀다() -> None:
+    mails = [mail(subject="음성인식", sender="x@partner.com")]  # 원래 저신뢰·미분류
+
+    thread, results = classify_thread("t", mails, RULES, assignment=ThreadAssignment("t", None, T0))
+
+    assert (thread.category, thread.project_id, thread.verdict, thread.unclassified) == (
+        MailCategory.OTHER,
+        None,
+        Verdict.MANUAL,
+        False,
+    )
+    assert results[0].verdict is Verdict.AMBIGUOUS
 
 
 def test_기타만_있으면_기타_스레드() -> None:

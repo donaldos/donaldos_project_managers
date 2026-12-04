@@ -86,6 +86,14 @@ class ThreadSummary:
     def last(self) -> Mail:
         return self.mails[-1]
 
+    def candidate_projects(self, limit: int = 3) -> list[tuple[str, float]]:
+        """규칙 후보 프로젝트와 스레드 안 최고 점수, 높은 순 (미분류함의 빠른 지정 버튼)."""
+        best: dict[str, float] = {}
+        for mc in self.mail_classes.values():
+            for c in mc.candidates:
+                best[c.project_id] = max(best.get(c.project_id, 0.0), c.score)
+        return sorted(best.items(), key=lambda kv: -kv[1])[:limit]
+
     @property
     def subject(self) -> str:
         return self.last.subject or self.mails[0].subject

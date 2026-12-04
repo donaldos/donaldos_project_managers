@@ -204,6 +204,74 @@ def test_다시_분류는_CSRF_토큰이_필요하다(client: TestClient) -> Non
     assert client.post("/mails/classify").status_code == 403
 
 
+@pytest.fixture
+def classified(container: Container) -> tuple[str, str]:
+    """고객사(client.example) = STT 프로젝트, 협력사 메일 1스레드는 미분류. (stt id, crm id)"""
+    orgs = container.organizations()
+    org = orgs.create(OrganizationDraft(name="고객사", domains="client.example"))
+    orgs.create(OrganizationDraft(name="협력사", domains="partner.example"))
+    stt = container.projects().create(ProjectDraft(code="STT", name="음성인식", org_id=org.id))
+    crm = container.projects().create(ProjectDraft(code="CRM", name="회의록 정리"))
+    container.traits().add(crm.id, "keyword", "회의록")
+    container.mail_ingest().run()
+    container.mail_classify().run()
+    return stt.id, crm.id
+
+
+def test_미분류함에서_후보를_눌러_지정하면_그_줄이_빠진다(
+    client: TestClient, classified: tuple[str, str]
+) -> None:
+    _, crm = classified
+    assert "미분류함 <span" in ok(client, "/mails")  # 개수 배지
+
+    html = ok(client, "/mails/unclassified")
+    assert subjects(html) == ["지난 회의록"]
+    assert "→ 회의록 정리" in html  # 규칙 후보(키워드 2점, 저신뢰)
+    assert "저신뢰" in html
+    tid = re.findall(r'id="row-([\w-]+)"', html)[0]
+
+    res = client.post(
+        f"/mails/threads/{tid}/assign",
+        data={"project": crm, "inbox": "1"},
+        headers={"x-csrf-token": csrf(client)},
+    )
+
+    assert (res.status_code, res.text) == (200, "")  # 빈 응답 → 그 줄이 사라짐
+    assert "미분류 메일이 없습니다" in ok(client, "/mails/unclassified")
+    detail = ok(client, f"/mails/threads/{tid}")
+    assert "✋ 회의록 정리" in detail and "수동 지정" in detail
+    assert "지정 해제 (규칙으로)" in detail
+
+
+def test_스레드_화면에서_업무_아님·해제(client: TestClient, classified: tuple[str, str]) -> None:
+    tid = re.findall(r'id="row-([\w-]+)"', ok(client, "/mails/unclassified"))[0]
+    token = csrf(client)
+
+    res = client.post(f"/mails/threads/{tid}/not-work", headers={"x-csrf-token": token})
+    assert res.headers["HX-Redirect"] == f"/mails/threads/{tid}"
+    assert "✋ 업무 아님" in ok(client, f"/mails/threads/{tid}")
+    assert subjects(ok(client, "/mails?unclassified=1")) == []
+
+    client.post(f"/mails/threads/{tid}/unassign", headers={"x-csrf-token": token})
+    assert subjects(ok(client, "/mails?unclassified=1")) == ["지난 회의록"]
+
+
+def test_지정_오류는_알림으로(client: TestClient, classified: tuple[str, str]) -> None:
+    tid = re.findall(r'id="row-([\w-]+)"', ok(client, "/mails/unclassified"))[0]
+    token = csrf(client)
+
+    empty = client.post(
+        f"/mails/threads/{tid}/assign", data={"project": ""}, headers={"x-csrf-token": token}
+    )
+    missing = client.post(
+        "/mails/threads/nope/not-work", data={"inbox": "1"}, headers={"x-csrf-token": token}
+    )
+
+    assert empty.headers["HX-Retarget"] == "#flash" and "프로젝트를 고르세요" in empty.text
+    assert "스레드를 찾을 수 없습니다" in missing.text
+    assert client.post(f"/mails/threads/{tid}/not-work").status_code == 403  # CSRF
+
+
 def test_없는_스레드는_404(client: TestClient) -> None:
     assert client.get("/mails/threads/nope").status_code == 404
     assert client.get("/mails/nope/body").status_code == 404

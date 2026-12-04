@@ -3,6 +3,8 @@
 - 규칙 = 특성 프로필(1-6) + 자동 도메인(고객사·멤버 소속) + 멤버 주소. 보관된 프로젝트는 뺀다.
 - 다시 분류할 스레드는 저장소가 고른다: 처음 · 규칙 지문이 바뀜 · 메일 수가 바뀜.
 - 묶음(스레드 N개) 하나 = 트랜잭션 하나.
+- 사람의 지정(2-7: 프로젝트 지정·업무 아님)은 따로 저장하고 분류할 때마다 가장 먼저 반영한다.
+  지정하거나 풀면 그 스레드를 같은 트랜잭션에서 바로 다시 분류한다.
 """
 
 from __future__ import annotations
@@ -10,14 +12,19 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
+from datetime import datetime
 
+from dpm.core.errors import NotFoundError
 from dpm.domain.classification import (
     ProjectRules,
     RuleSet,
+    ThreadAssignment,
+    ThreadClassification,
     Verdict,
     Weights,
     classify_thread,
 )
+from dpm.domain.errors import InvalidInputError, InvalidStateError
 from dpm.domain.projects import Project
 from dpm.domain.traits import TraitKind
 from dpm.ports.clock import Clock
@@ -91,13 +98,7 @@ class MailClassifyService:
             with self._uow_factory() as uow:
                 ids = uow.classifications.stale_threads(fingerprint, limit=self._batch_size)
                 for thread_id in ids:
-                    thread = uow.mails.get_thread(thread_id)
-                    result, mails = classify_thread(
-                        thread_id, uow.mails.in_thread(thread_id), rules
-                    )
-                    uow.classifications.save(
-                        result, mails, rules_hash=fingerprint, mail_count=thread.mail_count, at=now
-                    )
+                    result = _classify_one(uow, thread_id, rules, fingerprint, now)
                     report.threads += 1
                     report.assigned += result.project_id is not None
                     report.unclassified += result.unclassified
@@ -109,6 +110,70 @@ class MailClassifyService:
             report.more = True
         log.info("메일 분류", extra={"threads": report.threads, "assigned": report.assigned})
         return report
+
+    # ------------------------------------------------------------ 사람의 지정 (2-7)
+
+    def assign(self, thread_id: str, project_id: str) -> ThreadClassification:
+        """스레드를 이 프로젝트로 지정한다. 규칙보다 항상 우선한다."""
+        if not project_id.strip():
+            raise InvalidInputError({"project": "프로젝트를 고르세요"})
+        return self._decide(thread_id, project_id.strip())
+
+    def mark_not_work(self, thread_id: str) -> ThreadClassification:
+        """'업무 아님' — 프로젝트 없이 미분류함에서 뺀다."""
+        return self._decide(thread_id, None)
+
+    def unassign(self, thread_id: str) -> ThreadClassification:
+        """사람의 지정을 지우고 규칙 결과로 돌아간다."""
+        rules = self.rules()
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            _require_thread(uow, thread_id)
+            uow.classifications.unassign(thread_id)
+            result = _classify_one(uow, thread_id, rules, rules.fingerprint(), now)
+            uow.commit()
+        return result
+
+    def _decide(self, thread_id: str, project_id: str | None) -> ThreadClassification:
+        rules = self.rules()
+        now = self._clock.now()
+        with self._uow_factory() as uow:
+            _require_thread(uow, thread_id)
+            if project_id is not None:
+                project = uow.projects.get(project_id)
+                if project is None:
+                    raise NotFoundError("프로젝트를 찾을 수 없습니다 (이미 삭제됐을 수 있습니다)")
+                if project.archived:
+                    raise InvalidStateError("보관된 프로젝트로는 지정할 수 없습니다")
+            uow.classifications.assign(ThreadAssignment(thread_id, project_id, now))
+            result = _classify_one(uow, thread_id, rules, rules.fingerprint(), now)
+            uow.commit()
+        log.info("메일 수동 지정", extra={"thread_id": thread_id, "project_id": project_id})
+        return result
+
+
+def _require_thread(uow: UnitOfWork, thread_id: str) -> None:
+    try:
+        uow.mails.get_thread(thread_id)
+    except LookupError as exc:
+        raise NotFoundError("메일 스레드를 찾을 수 없습니다") from exc
+
+
+def _classify_one(
+    uow: UnitOfWork, thread_id: str, rules: RuleSet, fingerprint: str, now: datetime
+) -> ThreadClassification:
+    """스레드 하나를 (사람의 지정을 반영해) 분류하고 저장한다."""
+    thread = uow.mails.get_thread(thread_id)
+    result, mails = classify_thread(
+        thread_id,
+        uow.mails.in_thread(thread_id),
+        rules,
+        assignment=uow.classifications.assignment(thread_id),
+    )
+    uow.classifications.save(
+        result, mails, rules_hash=fingerprint, mail_count=thread.mail_count, at=now
+    )
+    return result
 
 
 def _project_rules(uow: UnitOfWork, project: Project, mine: frozenset[str]) -> ProjectRules:

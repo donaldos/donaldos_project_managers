@@ -6,7 +6,11 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
-from dpm.domain.classification import MailClassification, ThreadClassification
+from dpm.domain.classification import (
+    MailClassification,
+    ThreadAssignment,
+    ThreadClassification,
+)
 from dpm.domain.mail_query import MailFilter, ThreadSummary
 from dpm.domain.mail_store import Mail, MailAccountState, MailThread
 
@@ -90,6 +94,25 @@ class MailClassificationRepository(Protocol):
         """스레드 안 메일의 결과: {mail_id: 결과}."""
         ...
 
+    def of_threads(self, thread_ids: Sequence[str]) -> dict[str, MailClassification]:
+        """여러 스레드 안 메일의 결과: {mail_id: 결과}."""
+        ...
+
+    def count_unclassified(self) -> int:
+        """미분류(업무인데 프로젝트 없음) 스레드 수."""
+        ...
+
     def clear(self) -> int:
-        """모든 분류 결과를 지운다 (전부 다시 분류할 때). 지운 스레드 수."""
+        """모든 분류 결과를 지운다 (전부 다시 분류할 때). 사람의 지정은 지우지 않는다."""
+        ...
+
+    # ------------------------------------------------------------ 사람의 지정 (2-7)
+    def assignment(self, thread_id: str) -> ThreadAssignment | None: ...
+
+    def assign(self, assignment: ThreadAssignment) -> None:
+        """없으면 추가, 있으면 덮어쓴다."""
+        ...
+
+    def unassign(self, thread_id: str) -> bool:
+        """지정을 지운다. 지운 것이 있었는지."""
         ...

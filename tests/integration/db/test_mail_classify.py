@@ -10,8 +10,10 @@ import pytest
 
 from dpm.adapters.db.uow import SqlAlchemyUnitOfWorkFactory
 from dpm.adapters.mail.eml_dir import EmlDirSource
+from dpm.core.errors import NotFoundError
 from dpm.domain.classification import MailCategory, Verdict, Weights
 from dpm.domain.contacts import ContactDraft
+from dpm.domain.errors import InvalidInputError, InvalidStateError
 from dpm.domain.mail_query import MailFilter
 from dpm.domain.organizations import OrganizationDraft
 from dpm.domain.projects import ProjectDraft
@@ -158,6 +160,86 @@ def test_보관한_프로젝트는_규칙에서_빠진다(world: World) -> None:
     assert rules.projects[0].domains == ("kwater.or.kr",)  # 고객사 자동 도메인
     assert rules.projects[0].participants == ("kim@kwater.or.kr",)
     assert rules.work_domains == {"kwater.or.kr", "us.example"}
+
+
+# ---------------------------------------------------------------- 수동 지정 (2-7)
+
+
+def test_미분류함과_빠른_지정_후보(world: World) -> None:
+    world.classify().run()
+    q = world.query()
+
+    page = q.unclassified()
+
+    assert q.unclassified_count() == 1
+    [item] = page.items
+    assert item.subject == "CRM 문의"
+    assert item.candidate_projects() == [(world.crm, 2.0)]
+
+
+def test_지정하면_바로_반영되고_전부_다시_분류해도_남는다(world: World) -> None:
+    svc = world.classify()
+    svc.run()
+    tid = world.thread_of("<c@x>")
+
+    result = svc.assign(tid, world.crm)
+
+    assert (result.project_id, result.verdict, result.category) == (
+        world.crm,
+        Verdict.MANUAL,
+        MailCategory.WORK,
+    )
+    assert world.query().unclassified_count() == 0
+    assert svc.run().threads == 0  # 지정한 스레드는 이미 최신
+    svc.run(everything=True)
+    t = world.query().thread(tid).classification
+    assert t is not None and (t.project_id, t.verdict) == (world.crm, Verdict.MANUAL)
+
+
+def test_규칙_결과를_사람이_바꿀_수_있다(world: World) -> None:
+    svc = world.classify()
+    svc.run()
+    tid = world.thread_of("<a@x>")  # 규칙으로 STT
+
+    svc.assign(tid, world.crm)
+    ProjectTraitService(world.uow_factory, world.clock).add(world.stt, "keyword", "회의")
+    svc.run()  # 규칙이 바뀌어 다시 분류해도
+
+    t = world.query().thread(tid).classification
+    assert t is not None and t.project_id == world.crm
+
+
+def test_업무_아님과_지정_해제(world: World) -> None:
+    svc = world.classify()
+    svc.run()
+    tid = world.thread_of("<c@x>")
+
+    marked = svc.mark_not_work(tid)
+    assert (marked.category, marked.project_id, marked.verdict) == (
+        MailCategory.OTHER,
+        None,
+        Verdict.MANUAL,
+    )
+    assert world.query().unclassified_count() == 0
+
+    back = svc.unassign(tid)
+    assert (back.verdict, back.unclassified) == (Verdict.AMBIGUOUS, True)  # 규칙 결과로
+
+
+def test_지정_검사(world: World) -> None:
+    svc = world.classify()
+    svc.run()
+    tid = world.thread_of("<c@x>")
+
+    with pytest.raises(InvalidInputError, match="프로젝트를 고르세요"):
+        svc.assign(tid, " ")
+    with pytest.raises(NotFoundError, match="프로젝트를 찾을 수 없습니다"):
+        svc.assign(tid, "nope")
+    with pytest.raises(NotFoundError, match="스레드를 찾을 수 없습니다"):
+        svc.assign("nope", world.crm)
+    ProjectService(world.uow_factory, world.clock).archive(world.crm)
+    with pytest.raises(InvalidStateError, match="보관된 프로젝트"):
+        svc.assign(tid, world.crm)
 
 
 def test_한_번에_정한_수만큼만(world: World) -> None:

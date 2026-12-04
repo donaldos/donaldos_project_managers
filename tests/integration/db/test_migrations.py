@@ -42,8 +42,9 @@ APP_TABLES = {
     "mails",
     "thread_classifications",
     "mail_classifications",
+    "thread_assignments",
 }
-CLASSIFICATION_TABLES = {"thread_classifications", "mail_classifications"}
+CLASSIFICATION_TABLES = {"thread_classifications", "mail_classifications", "thread_assignments"}
 
 
 def tables(engine: Engine) -> set[str]:
@@ -287,6 +288,35 @@ def test_0008_분류_결과는_메일·스레드와_함께_지워지고_프로�
 
     alembic(engine, "downgrade", "0007")
     assert tables(engine) == APP_TABLES - CLASSIFICATION_TABLES | {"alembic_version"}
+
+
+def test_0009_수동_지정은_프로젝트나_스레드를_지우면_함께_지워진다(engine: Engine) -> None:
+    now = "'2026-12-04 00:00:00'"
+    with engine.begin() as conn:
+        for tid in ("t1", "t2"):
+            conn.execute(text(f"INSERT INTO mail_threads VALUES ('{tid}', 'k', {now}, {now}, 1)"))
+        conn.execute(
+            text(
+                "INSERT INTO projects (id, code, name, type, status, priority, description, "
+                "notion_url, sort_order, created_at, updated_at) VALUES "
+                f"('p1', 'P1', 'P', '', 'active', 'medium', '', '', 1, {now}, {now})"
+            )
+        )
+        conn.execute(text(f"INSERT INTO thread_assignments VALUES ('t1', 'p1', {now})"))
+        conn.execute(
+            text(f"INSERT INTO thread_assignments VALUES ('t2', NULL, {now})")
+        )  # 업무 아님
+
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(text(f"INSERT INTO thread_assignments VALUES ('t3', NULL, {now})"))
+
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM projects WHERE id = 'p1'"))
+        conn.execute(text("DELETE FROM mail_threads WHERE id = 't2'"))
+        assert conn.execute(text("SELECT count(*) FROM thread_assignments")).scalar() == 0
+
+    alembic(engine, "downgrade", "0008")
+    assert "thread_assignments" not in tables(engine)
 
 
 # ---------------------------------------------------------------- 스냅샷

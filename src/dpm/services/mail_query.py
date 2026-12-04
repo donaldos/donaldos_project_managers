@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from dpm.core.errors import MailSourceError, NotFoundError
 from dpm.domain.mail_query import PAGE_SIZE, MailBody, MailFilter, ThreadPage, ThreadSummary, since
@@ -29,6 +30,22 @@ class MailQueryService:
                 filter, since=since(self._clock.now(), filter.days), limit=PAGE_SIZE
             )
         return ThreadPage(tuple(items), filter, more)
+
+    def unclassified(self, page: int = 1) -> ThreadPage:
+        """미분류함 (2-7): 업무인데 프로젝트가 없는 스레드, 규칙 후보(빠른 지정용) 포함."""
+        flt = MailFilter(unclassified=True, page=page)
+        with self._uow_factory() as uow:
+            items, more = uow.mails.find_threads(flt, since=None, limit=PAGE_SIZE)
+            classes = uow.classifications.of_threads([s.thread.id for s in items])
+        full = tuple(
+            replace(s, mail_classes={m.id: classes[m.id] for m in s.mails if m.id in classes})
+            for s in items
+        )
+        return ThreadPage(full, flt, more)
+
+    def unclassified_count(self) -> int:
+        with self._uow_factory() as uow:
+            return uow.classifications.count_unclassified()
 
     def thread(self, thread_id: str) -> ThreadSummary:
         with self._uow_factory() as uow:

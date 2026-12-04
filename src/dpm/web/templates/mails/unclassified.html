@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "mails/_class.html" import assign_form %}
+
+{% block title %}미분류함{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <p class="muted"><a href="/mails">메일</a></p>
+  <h1>미분류함 <span class="muted">{{ count }}</span></h1>
+  <p class="muted">업무 메일인데 규칙으로 프로젝트가 정해지지 않은 스레드입니다. 지정하면 목록에서 빠집니다.
+    사람이 정한 것은 규칙보다 항상 우선하고, 다시 분류해도 지워지지 않습니다.</p>
+</section>
+
+{% if result.items %}
+<table class="table mail-table">
+  <thead>
+    <tr><th>제목</th><th>참여자</th><th class="nowrap">마지막</th><th>지정</th></tr>
+  </thead>
+  <tbody>
+  {% for t in result.items %}
+    <tr id="row-{{ t.thread.id }}">
+      <td>
+        {% if t.classification and t.classification.verdict.value == "ambiguous" %}<span class="badge badge-unclassified" title="후보는 있지만 점수가 모자라거나 1·2위가 비슷함">저신뢰</span>{% endif %}
+        <a href="/mails/threads/{{ t.thread.id }}">{{ t.subject or "(제목 없음)" }}</a>
+        <span class="muted small">{{ t.mails | length }}통</span>
+      </td>
+      <td class="muted-cell">{{ t.participants | join(", ") }}</td>
+      <td class="nowrap">{{ t.last.at | local_dt }}</td>
+      <td>{{ assign_form(t.thread.id, projects, names, candidates=t.candidate_projects(), inbox=True) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<nav class="pager" aria-label="페이지">
+  {% if prev_url %}<a class="btn" href="{{ prev_url }}">← 이전</a>{% endif %}
+  {% if next_url %}<a class="btn" href="{{ next_url }}">다음 →</a>{% endif %}
+</nav>
+{% else %}
+<section class="empty">
+  <h2>미분류 메일이 없습니다</h2>
+  <p class="muted"><a href="/mails">메일 목록으로</a></p>
+</section>
+{% endif %}
+{% endblock %}

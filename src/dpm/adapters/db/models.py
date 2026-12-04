@@ -269,6 +269,23 @@ class ThreadClassificationRow(Base):
     classified_at: Mapped[datetime] = mapped_column(UTCDateTime())
 
 
+class ThreadAssignmentRow(Base):
+    """사람의 지정 (2-7). 분류 결과와 따로 두어 '전부 다시 분류' 가 지우지 않는다.
+
+    project_id 가 NULL 이면 '업무 아님'. 프로젝트를 지우면 지정도 사라진다 (규칙으로 돌아감).
+    """
+
+    __tablename__ = "thread_assignments"
+
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("mail_threads.id", ondelete="CASCADE"), primary_key=True
+    )
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    assigned_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
 class MailClassificationRow(Base):
     """메일 한 통의 분류 결과와 근거. candidates = [{project_id, score, reasons}]."""
 

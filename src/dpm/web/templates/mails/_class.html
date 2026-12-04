@@ -1,12 +1,42 @@
-{# 분류 결과 표시 (2-4, ADR 0010). c = ThreadClassification 또는 MailClassification, names = {프로젝트 id: 이름} #}
+{# 분류 결과 표시 (2-4·2-7, ADR 0010). c = ThreadClassification 또는 MailClassification, names = {프로젝트 id: 이름} #}
 {% macro class_badge(c, names) -%}
 {% if c is none -%}
 <span class="badge badge-pending" title="다음 수집 때 또는 '다시 분류'로 분류됩니다">분류 전</span>
 {%- elif c.project_id -%}
-<a class="badge badge-project" href="/mails?project={{ c.project_id }}" title="{{ c.verdict.label }}">{{ names.get(c.project_id, "(삭제된 프로젝트)") }}</a>
+<a class="badge badge-project" href="/mails?project={{ c.project_id }}" title="{{ c.verdict.label }}">{% if c.verdict.value == "manual" %}✋ {% endif %}{{ names.get(c.project_id, "(삭제된 프로젝트)") }}</a>
+{%- elif c.verdict.value == "manual" -%}
+<span class="badge badge-cat" title="수동 지정">✋ 업무 아님</span>
 {%- elif c.category.value == "work" -%}
 <span class="badge badge-unclassified" title="업무 메일인데 프로젝트가 정해지지 않음">미분류{% if c.verdict.value == "ambiguous" %} · 저신뢰{% endif %}</span>
 {%- else -%}
 <span class="badge badge-cat">{{ c.category.label }}</span>
 {%- endif %}
+{%- endmacro %}
+
+{# 수동 지정 폼 (2-7). inbox=True 면 미분류함 한 줄 — 지정하면 그 줄을 목록에서 뺀다 #}
+{% macro assign_form(thread_id, projects, names, current=none, candidates=(), inbox=False) -%}
+{% set target = "#row-" ~ thread_id if inbox else "this" %}
+<div class="assign" {% if inbox %}hx-target="{{ target }}" hx-swap="outerHTML"{% endif %}>
+  {% for pid, score in candidates %}{% if pid in names %}
+  <button type="button" class="btn btn-small" hx-post="/mails/threads/{{ thread_id }}/assign"
+          hx-vals='{{ {"project": pid, "inbox": "1" if inbox else ""} | tojson }}'
+          title="규칙 점수 {{ score }}">→ {{ names[pid] }}</button>
+  {% endif %}{% endfor %}
+  <form class="inline" hx-post="/mails/threads/{{ thread_id }}/assign">
+    {% if inbox %}<input type="hidden" name="inbox" value="1">{% endif %}
+    <label class="visually-hidden" for="assign-{{ thread_id }}">프로젝트 지정</label>
+    <select id="assign-{{ thread_id }}" name="project" required>
+      <option value="">프로젝트 고르기…</option>
+      {% for pid, pname in projects %}
+      <option value="{{ pid }}" {% if current and current.project_id == pid %}selected{% endif %}>{{ pname }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-small">지정</button>
+  </form>
+  <button type="button" class="btn btn-small" hx-post="/mails/threads/{{ thread_id }}/not-work"
+          hx-vals='{{ {"inbox": "1" if inbox else ""} | tojson }}'>업무 아님</button>
+  {% if current and current.verdict.value == "manual" %}
+  <button type="button" class="btn btn-small" hx-post="/mails/threads/{{ thread_id }}/unassign">지정 해제 (규칙으로)</button>
+  {% endif %}
+</div>
 {%- endmacro %}

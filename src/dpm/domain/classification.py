@@ -13,6 +13,7 @@ import json
 import re
 from collections.abc import Collection, Sequence
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from enum import StrEnum
 
 from dpm.domain.mail_store import Mail, MailDirection
@@ -122,6 +123,22 @@ class MailClassification:
     verdict: Verdict
     score: float = 0.0  # 1위 후보 점수
     candidates: tuple[Candidate, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ThreadAssignment:
+    """사람이 스레드에 정한 것 (2-7). 규칙보다 항상 우선한다.
+
+    project_id 가 None 이면 '업무 아님' — 미분류함에서 뺀다.
+    """
+
+    thread_id: str
+    project_id: str | None
+    assigned_at: datetime
+
+    @property
+    def not_work(self) -> bool:
+        return self.project_id is None
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,10 +283,16 @@ def classify_thread(
     mails: Sequence[Mail],
     rules: RuleSet,
     *,
-    manual: str | None = None,
+    assignment: ThreadAssignment | None = None,
 ) -> tuple[ThreadClassification, list[MailClassification]]:
-    """mails 는 오래된 것부터. manual = 사람이 지정한 프로젝트 (항상 이긴다, 2-7)."""
+    """mails 는 오래된 것부터. assignment = 사람의 지정 (항상 이긴다, 2-7).
+
+    '업무 아님' 지정이면 스레드는 기타·프로젝트 없음. 메일별 결과(근거)는 규칙 그대로 둔다.
+    """
     results = [classify_mail(m, rules) for m in mails]
+    if assignment is not None and assignment.not_work:
+        return ThreadClassification(thread_id, MailCategory.OTHER, None, Verdict.MANUAL), results
+    manual = assignment.project_id if assignment is not None else None
     votes: dict[str, float] = {}
     for r in results:
         if r.project_id is not None and r.verdict is Verdict.RULE:

@@ -79,7 +79,8 @@ domain → (아무것도 의존하지 않음)
 | `mails` ✔ | id, account, source_ref(원문 위치: eml_dir 은 상대 경로), folder(inbox/sent), direction(in/out), message_id(UNIQUE), thread_id(FK RESTRICT), subject, from_email·from_name, to_addrs·cc_addrs(JSON), sent_at, in_reply_to, references(JSON), size, attachments(JSON 메타), fetched_at, deleted_at | 본문 미저장 (원문은 소스에, ADR 0009) · 요약·메모 열은 2-3 에서 |
 | `mail_threads` ✔ | id, subject_key, first_at, last_at, mail_count | 묶는 규칙은 `domain/threading.py` |
 | `thread_classifications` ✔ | thread_id(PK, FK CASCADE), category(work/note/ad/other), project_id(FK SET NULL), verdict(manual/rule/thread/ambiguous/none), rules_hash, mail_count, classified_at | 규칙 분류 결과 (ADR 0010) · 지문·메일 수가 바뀌면 다시 분류 |
-| `mail_classifications` ✔ | mail_id(PK, FK CASCADE), category, project_id(FK SET NULL), verdict, score, candidates(JSON: 프로젝트·점수·이유), classified_at | 메일마다 근거 · 수동 지정은 2-7 에서 따로 저장 |
+| `mail_classifications` ✔ | mail_id(PK, FK CASCADE), category, project_id(FK SET NULL), verdict, score, candidates(JSON: 프로젝트·점수·이유), classified_at | 메일마다 근거 |
+| `thread_assignments` ✔ | thread_id(PK, FK CASCADE), project_id(FK CASCADE, NULL = 업무 아님), assigned_at | 사람의 지정 (2-7) · 규칙보다 항상 우선 · 전부 다시 분류해도 남음 |
 | `issues` | id, project_id, title, body, severity, status, assignee_id, due, resolved_at | |
 | `issue_events` | issue_id, action, field, old, new, at | 변경 이력 |
 | `issue_mails` | issue_id, mail_id | 근거·타임라인 |
