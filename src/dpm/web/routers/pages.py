@@ -27,7 +27,7 @@ def _services(request: Request) -> WebServices:
 
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request) -> HTMLResponse:
-    me = _services(request).settings().me
+    me = _services(request).profile().get()
     return _templates(request).TemplateResponse(
         request, "dashboard.html", {"page": "dashboard", "me_name": me.name}
     )

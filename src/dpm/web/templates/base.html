@@ -24,6 +24,7 @@
       <a href="{{ href }}" {% if page == key %}aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
+    <a class="nav-me" href="/profile" {% if page == "profile" %}aria-current="page"{% endif %}>내 프로필</a>
   </header>
 
   <main class="content" id="main">

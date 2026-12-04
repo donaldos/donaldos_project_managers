@@ -87,7 +87,7 @@ domain → (아무것도 의존하지 않음)
 | `suggestions` | id, kind(classify/issue/todo/schedule/contact), target, payload(JSON), evidence_mail_ids, confidence, status(pending/accepted/edited/dismissed), input_hash | AI 제안함 |
 | `job_runs` ✔ | id, job, started_at, finished_at, ok(실행 중 NULL), summary, error | 실패 화면 표시 |
 | `audit_log` ✔ | id, entity, entity_id, action, diff(JSON `{필드: [이전, 이후]}`), at | 모든 엔티티 공통 (7장) |
-| `app_meta` ✔ | key, value | |
+| `app_meta` ✔ | key, value | `profile` 키 = 내 프로필 JSON(이름·내 주소들·서명, ADR 0006) |
 
 ## 5. 주요 흐름
 

@@ -9,6 +9,8 @@
 # 값 하나만 잠깐 바꿀 때는 환경변수 DPM_<섹션>__<키> 를 쓴다 (예: DPM_SERVER__PORT=9000).
 # 비밀번호·API 키·토큰은 이 파일에 적지 않는다 → `dpm secret set ...` (keyring 저장)
 
+# [me] 는 처음 실행할 때의 초기값이다. 화면의 '내 프로필'에서 한 번 저장하면
+# 그 값(DB)이 쓰이고 여기는 더 이상 읽지 않는다 (ADR 0006).
 [me]
 name = "홍길동"
 emails = ["me@company.com", "me.alias@company.com"]   # 내 회신 감지에 사용 (별칭 포함)

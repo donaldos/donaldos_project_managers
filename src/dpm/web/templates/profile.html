@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import history_table %}
+
+{% block title %}내 프로필{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <h1>내 프로필</h1>
+  <p class="muted">내 메일 주소는 메일을 가져올 때 내가 보낸 메일·내 회신을 가려내는 데 씁니다.</p>
+</section>
+
+{% if saved_flag %}<p class="alert alert-info" role="status">저장했습니다.</p>{% endif %}
+{% if not profile.saved %}
+<p class="alert alert-info">아직 저장하지 않았습니다. 아래 값은 설정 파일(<code>config.toml</code>)의 <code>[me]</code> 에서 가져온 초기값입니다.
+  한 번 저장하면 이 화면의 값이 쓰이고 설정 파일의 <code>[me]</code> 는 더 이상 쓰지 않습니다.</p>
+{% endif %}
+
+{% include "_profile_form.html" %}
+
+<section>
+  <h2>변경 이력</h2>
+  {{ history_table(history, {}) }}
+</section>
+{% endblock %}

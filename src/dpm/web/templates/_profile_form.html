@@ -1,0 +1,28 @@
+{% from "_macros.html" import field_error, invalid %}
+<form class="form" hx-post="/profile" hx-swap="outerHTML">
+  {% if errors %}<p class="alert alert-error" role="alert">입력 내용을 확인하세요.</p>{% endif %}
+
+  <div class="field">
+    <label for="name">이름 <span class="req">*</span></label>
+    <input id="name" name="name" value="{{ draft.name }}" maxlength="100" required
+           {{ invalid(errors, "name") }}>
+    {{ field_error(errors, "name") }}
+  </div>
+
+  <div class="field">
+    <label for="emails">내 메일 주소 <span class="req">*</span></label>
+    <textarea id="emails" name="emails" rows="4" placeholder="me@company.com&#10;me.alias@company.com"
+              {{ invalid(errors, "emails") }}>{{ draft.emails }}</textarea>
+    <p class="hint">한 줄에 하나씩. 회사 주소, 별칭, 개인 주소처럼 내가 쓰는 주소를 모두 넣으세요.</p>
+    {{ field_error(errors, "emails") }}
+  </div>
+
+  <div class="field">
+    <label for="signature">서명</label>
+    <textarea id="signature" name="signature" rows="6" {{ invalid(errors, "signature") }}>{{ draft.signature }}</textarea>
+    <p class="hint">회신 초안(7-3)에 붙입니다.</p>
+    {{ field_error(errors, "signature") }}
+  </div>
+
+  <div class="actions"><button type="submit" class="btn btn-primary">저장</button></div>
+</form>

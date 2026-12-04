@@ -23,6 +23,7 @@ from dpm.services.audit import AuditService
 from dpm.services.contacts import ContactService
 from dpm.services.members import ProjectMemberService
 from dpm.services.organizations import OrganizationService
+from dpm.services.profile import ProfileService
 from dpm.services.projects import ProjectService
 from dpm.web import present
 from dpm.web.deps import render
@@ -33,6 +34,7 @@ from dpm.web.routers import (
     members,
     organizations,
     pages,
+    profile,
     projects,
 )
 from dpm.web.security import CsrfMiddleware, LocalHostGuard, SecurityHeadersMiddleware
@@ -54,6 +56,8 @@ class WebServices(Protocol):
     def contacts(self) -> ContactService: ...
 
     def members(self) -> ProjectMemberService: ...
+
+    def profile(self) -> ProfileService: ...
 
     def audit(self) -> AuditService: ...
 
@@ -127,5 +131,6 @@ def create_app(services: WebServices, *, lifecycle: Sequence[Lifecycle] = ()) ->
     app.include_router(organizations.router)
     app.include_router(contacts.router)
     app.include_router(history.router)
+    app.include_router(profile.router)
     app.add_exception_handler(NotFoundError, _not_found)
     return app

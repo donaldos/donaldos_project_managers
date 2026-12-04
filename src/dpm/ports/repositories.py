@@ -14,6 +14,7 @@ from dpm.domain.contacts import Contact
 from dpm.domain.jobs import JobRun
 from dpm.domain.members import ProjectMember
 from dpm.domain.organizations import Organization
+from dpm.domain.profile import Profile
 from dpm.domain.projects import Project, ProjectStatus
 
 
@@ -143,6 +144,16 @@ class ContactRepository(Protocol):
     def count_by_org(self, org_id: str) -> int:
         """보관된 것을 포함해 이 조직에 속한 담당자 수."""
         ...
+
+
+class ProfileRepository(Protocol):
+    """내 프로필 (한 건)."""
+
+    def get(self) -> Profile | None:
+        """저장한 적이 없으면 None."""
+        ...
+
+    def save(self, profile: Profile) -> None: ...
 
 
 class ProjectMemberRepository(Protocol):

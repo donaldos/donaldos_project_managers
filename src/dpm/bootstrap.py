@@ -28,6 +28,7 @@ from dpm.core.clock import SystemClock
 from dpm.core.config import SERVER_HOST, Settings, load_settings, resolve_config_path
 from dpm.core.errors import ConfigError, DpmError
 from dpm.core.logging import configure_logging
+from dpm.domain.profile import Profile
 from dpm.ports.clock import Clock
 from dpm.ports.health import HealthCheck
 from dpm.ports.secrets import SecretStore
@@ -39,6 +40,7 @@ from dpm.services.jobs import JobRecorder
 from dpm.services.maintenance import MaintenanceService
 from dpm.services.members import ProjectMemberService
 from dpm.services.organizations import OrganizationService
+from dpm.services.profile import ProfileService
 from dpm.services.projects import ProjectService
 from dpm.services.secrets import SecretService
 from dpm.web.app import Lifecycle, create_app
@@ -142,6 +144,11 @@ class Container:
 
     def members(self) -> ProjectMemberService:
         return ProjectMemberService(self.uow_factory(), self.clock())
+
+    def profile(self) -> ProfileService:
+        me = self.settings().me  # 저장 전 초기값 (ADR 0006)
+        seed = Profile.seed(me.name, me.emails)
+        return ProfileService(self.uow_factory(), self.clock(), seed=seed)
 
     def audit(self) -> AuditService:
         return AuditService(self.uow_factory())

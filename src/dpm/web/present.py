@@ -24,12 +24,14 @@ ENTITY_LABELS = {
     "organization": "조직",
     "contact": "담당자",
     MEMBER_ENTITY: "프로젝트 멤버",
+    "profile": "내 프로필",
 }
 ENTITY_URLS = {
     "project": "/projects/{id}",
     "organization": "/organizations/{id}",
     "contact": "/contacts/{id}",
     MEMBER_ENTITY: "/projects/{id}",
+    "profile": "/profile",
 }
 
 FIELD_LABELS: dict[str, dict[str, str]] = {
@@ -52,6 +54,7 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "note": "메모",
         "archived_at": "보관",
     },
+    "profile": {"name": "이름", "emails": "내 메일 주소", "signature": "서명"},
     "contact": {
         "name": "이름",
         "emails": "이메일",

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from dpm.adapters.db.contacts import SqlContactRepository
 from dpm.adapters.db.members import SqlProjectMemberRepository
+from dpm.adapters.db.profile import SqlProfileRepository
 from dpm.adapters.db.repositories import (
     SqlAppMetaRepository,
     SqlAuditLogRepository,
@@ -31,6 +32,7 @@ class SqlAlchemyUnitOfWork:
     projects: SqlProjectRepository
     contacts: SqlContactRepository
     members: SqlProjectMemberRepository
+    profile: SqlProfileRepository
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
@@ -48,6 +50,7 @@ class SqlAlchemyUnitOfWork:
         self.projects = SqlProjectRepository(session)
         self.contacts = SqlContactRepository(session)
         self.members = SqlProjectMemberRepository(session)
+        self.profile = SqlProfileRepository(session)
         return self
 
     def __exit__(

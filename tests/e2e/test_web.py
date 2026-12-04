@@ -12,11 +12,20 @@ from fastapi.testclient import TestClient
 from dpm import __version__
 from dpm.bootstrap import Container
 from dpm.core.config import MeConfig, Settings
+from dpm.domain.profile import Profile
 from dpm.web.app import create_app
 from dpm.web.security import CSRF_COOKIE
 
 BASE_URL = "http://127.0.0.1:8765"
 SAME_ORIGIN = BASE_URL
+
+
+class FakeProfiles:
+    def __init__(self, name: str) -> None:
+        self._profile = Profile(name=name)
+
+    def get(self) -> Profile:
+        return self._profile
 
 
 class FakeServices:
@@ -25,6 +34,9 @@ class FakeServices:
 
     def settings(self) -> Settings:
         return self._settings
+
+    def profile(self) -> FakeProfiles:
+        return FakeProfiles(self._settings.me.name)
 
 
 @pytest.fixture

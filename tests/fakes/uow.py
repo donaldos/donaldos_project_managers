@@ -17,6 +17,7 @@ from dpm.domain.contacts import Contact
 from dpm.domain.jobs import JobRun
 from dpm.domain.members import ProjectMember
 from dpm.domain.organizations import Organization
+from dpm.domain.profile import Profile
 from dpm.domain.projects import Project, ProjectStatus
 
 
@@ -29,6 +30,7 @@ class MemoryStore:
     projects: dict[str, Project] = field(default_factory=dict)
     contacts: dict[str, Contact] = field(default_factory=dict)
     members: dict[tuple[str, str], ProjectMember] = field(default_factory=dict)
+    profile: Profile | None = None
     commits: int = 0
 
     def copy(self) -> MemoryStore:
@@ -40,6 +42,7 @@ class MemoryStore:
             projects=dict(self.projects),
             contacts=dict(self.contacts),
             members=dict(self.members),
+            profile=self.profile,
             commits=self.commits,
         )
 
@@ -263,6 +266,19 @@ class MemoryMembers:
         return sorted(found, key=lambda m: (m.added_at, m.project_id))
 
 
+class MemoryProfile:
+    def __init__(self, s: MemoryStore) -> None:
+        self._s = s
+
+    def get(self) -> Profile | None:
+        return self._s.profile
+
+    def save(self, profile: Profile) -> None:
+        if profile.updated_at is None:
+            raise ValueError("updated_at 없음")
+        self._s.profile = profile
+
+
 class MemoryUnitOfWork:
     def __init__(self, store: MemoryStore) -> None:
         self._store = store
@@ -276,6 +292,7 @@ class MemoryUnitOfWork:
         self.projects = MemoryProjects(work)
         self.contacts = MemoryContacts(work)
         self.members = MemoryMembers(work)
+        self.profile = MemoryProfile(work)
 
     def __enter__(self) -> Self:
         if self._work is not None:
