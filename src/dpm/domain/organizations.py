@@ -41,9 +41,16 @@ _KIND_LABELS = {
 def normalize_domain(raw: str) -> str:
     """' @Example.COM ' → 'example.com'. 메일 주소를 넣으면 @ 뒤만 쓴다.
 
+    웹사이트 주소를 넣어도 메일 도메인으로 고친다:
+    'https://www.example.com/about' → 'example.com' (메일 주소에는 www. 가 붙지 않는다).
     형식이 틀리면 ValueError.
     """
-    value = raw.strip().lower().rsplit("@", 1)[-1].rstrip(".")
+    value = raw.strip().lower()
+    if "://" in value:
+        value = value.split("://", 1)[1]
+    value = value.split("/", 1)[0].rsplit("@", 1)[-1].rstrip(".")
+    if value.startswith("www.") and "." in value[4:]:
+        value = value[4:]
     if len(value) > DOMAIN_MAX or not _DOMAIN_RE.fullmatch(value):
         raise ValueError(f"메일 도메인 형식이 아닙니다: {raw.strip()}")
     return value

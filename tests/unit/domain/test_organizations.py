@@ -21,6 +21,9 @@ from tests.fakes.clock import DEFAULT_NOW as NOW
         (" @example.co.kr ", "example.co.kr"),
         ("Hong.GilDong@Mail.Example.com", "mail.example.com"),
         ("example.com.", "example.com"),
+        ("www.his21.co.kr", "his21.co.kr"),  # 웹사이트 주소를 넣은 경우
+        ("https://WWW.Example.com/about?x=1", "example.com"),
+        ("http://mail.example.com/", "mail.example.com"),
     ],
 )
 def test_도메인_정규화(raw: str, expected: str) -> None:

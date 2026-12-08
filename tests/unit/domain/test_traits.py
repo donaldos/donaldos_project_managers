@@ -101,6 +101,11 @@ def test_도메인_일치(address: str, hit: bool) -> None:
     assert domain_hits("kwater.or.kr", address) is hit
 
 
+def test_예전에_www_를_붙여_저장한_도메인도_맞는다() -> None:
+    assert domain_hits("www.his21.co.kr", "lee@his21.co.kr") is True
+    assert domain_hits("www.his21.co.kr", "lee@nothis21.co.kr") is False
+
+
 def test_제목_패턴_일치() -> None:
     assert subject_hits(r"\[abc\]", "RE: [ABC] 일정")
     assert not subject_hits(r"\[abc\]", "ABC 일정")

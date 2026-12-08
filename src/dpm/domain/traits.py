@@ -61,7 +61,7 @@ _LABELS = {
 }
 
 _HINTS = {
-    TraitKind.DOMAIN: "예: kwater.or.kr — 하위 도메인도 포함",
+    TraitKind.DOMAIN: "메일 주소의 @ 뒤. 예: kwater.or.kr — 하위 도메인도 포함 (www. 는 뗀다)",
     TraitKind.KEYWORD: "제목·요약에 있으면 이 프로젝트 쪽으로",
     TraitKind.SUBJECT: r"정규식, 대소문자 무시. 예: \[ABC\]|ABC-\d+",
     TraitKind.EXCLUDE: "있으면 이 프로젝트에서 뺀다",
@@ -145,6 +145,8 @@ def domain_hits(domain: str, address: str) -> bool:
     """메일 주소(또는 도메인)가 그 도메인이거나 하위 도메인인지."""
     host = address.strip().lower().rsplit("@", 1)[-1].rstrip(".>")
     d = domain.lower()
+    if d.startswith("www.") and "." in d[4:]:  # 예전에 웹사이트 주소로 저장된 값
+        d = d[4:]
     return host == d or host.endswith("." + d)
 
 
