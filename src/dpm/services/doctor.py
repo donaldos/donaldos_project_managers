@@ -63,15 +63,16 @@ class MailSourceCheck:
         try:
             probe = self._source.probe(now=self._clock.now(), recent_days=self._days)
         except MailSourceError as exc:
-            return CheckResult(self.name, CheckStatus.FAIL, str(exc), "설정 파일의 path 확인")
+            hint = "설정 파일의 path(eml_dir) 또는 host·user·비밀번호(imap) 확인"
+            return CheckResult(self.name, CheckStatus.FAIL, str(exc), hint)
         parts = [f"{f.role.label}({f.location}) {f.count}개" for f in probe.folders if f.location]
         parts.append(f"최근 {self._days}일 {probe.recent}개")
         if probe.newest_at is not None:
-            parts.append(f"마지막 파일 {probe.newest_at.astimezone():%Y-%m-%d %H:%M}")
+            parts.append(f"마지막 메일 {probe.newest_at.astimezone():%Y-%m-%d %H:%M}")
         detail = " · ".join(parts)
         problems = list(probe.notes)
         if probe.total == 0:
-            problems.append("eml 파일이 없음")
+            problems.append("메일이 없음")
         elif not probe.sample_ok:
             problems.append("가장 최근 메일의 헤더를 읽지 못함")
         if problems:

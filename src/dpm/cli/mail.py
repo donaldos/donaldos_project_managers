@@ -28,7 +28,8 @@ def fetch(
         svc = services(ctx).mail_ingest()
         if not svc.accounts():
             fail(
-                '수집할 메일 계정이 없습니다. 설정 파일에 [[mail.accounts]] (kind = "eml_dir") 추가'
+                "수집할 메일 계정이 없습니다. 설정 파일에 [[mail.accounts]] "
+                '(kind = "eml_dir" 또는 "imap") 추가'
             )
         typer.echo("메일 수집 중… (처음에는 오래 걸릴 수 있습니다)")
         reports = svc.run(account)

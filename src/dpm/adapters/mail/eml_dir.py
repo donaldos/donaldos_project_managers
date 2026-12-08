@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 SETTLE = timedelta(seconds=30)
 EML_SUFFIX = ".eml"
 AUTO = "auto"
-# folders.sent = "auto" 일 때 찾는 이름 (대소문자 무시)
+# folders.sent = "auto" 일 때 찾는 이름 (대소문자 무시, IMAP 도 같이 쓴다)
 SENT_NAMES = (
     "sent",
     "sent items",
@@ -44,6 +44,8 @@ SENT_NAMES = (
     "보낸 편지함",
     "보낸메일함",
     "보낸 메일함",
+    "[gmail]/sent mail",
+    "[gmail]/보낸편지함",
 )
 # 파일 시각은 '저장한 때' 라 보낸 날짜보다 늦다. 첫 수집 기간 밖이 확실한 파일은 헤더도 안 읽는다.
 _MTIME_MARGIN = timedelta(days=1)
@@ -247,21 +249,8 @@ class EmlDirSource:
 
     def _read(self, entry: _Entry) -> RawMail:
         with entry.path.open("rb") as fp:
-            msg = headers.parse_head(headers.read_head(fp))
-        senders = headers.addresses(msg, "From")
-        return RawMail(
-            ref=entry.ref,
-            folder=entry.role,
-            message_id=headers.one_id(msg, "Message-ID"),
-            subject=headers.decode_words(headers.raw(msg, "Subject")),
-            sender=senders[0] if senders else None,
-            to=headers.addresses(msg, "To"),
-            cc=headers.addresses(msg, "Cc"),
-            sent_at=headers.date_utc(msg),
-            in_reply_to=headers.one_id(msg, "In-Reply-To"),
-            references=headers.many_ids(msg, "References"),
-            size=entry.size,
-        )
+            head = headers.read_head(fp)
+        return headers.raw_mail(head, ref=entry.ref, folder=entry.role, size=entry.size)
 
 
 _START: tuple[int, str] = (-1, "")

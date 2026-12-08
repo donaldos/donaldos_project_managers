@@ -8,6 +8,7 @@ adapters 를 생성하는 곳은 이 모듈 하나뿐이다 (docs/ARCHITECTURE.m
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import uvicorn
@@ -21,14 +22,22 @@ from dpm.adapters.db.health import DatabaseCheck
 from dpm.adapters.db.migrations import upgrade_to_head
 from dpm.adapters.db.uow import SqlAlchemyUnitOfWorkFactory
 from dpm.adapters.mail.eml_dir import EmlDirSource
+from dpm.adapters.mail.imap_client import ImapConnection, ImaplibConnection
+from dpm.adapters.mail.imap_source import ImapSource
 from dpm.adapters.scheduler import APSchedulerAdapter
 from dpm.adapters.secrets.health import KeyringCheck
 from dpm.adapters.secrets.keyring_store import KeyringSecretStore
 from dpm.adapters.system import ConfigCheck, WritableDirCheck, probe_port
 from dpm.cli import app
 from dpm.core.clock import SystemClock
-from dpm.core.config import SERVER_HOST, Settings, load_settings, resolve_config_path
-from dpm.core.errors import ConfigError, DpmError
+from dpm.core.config import (
+    SERVER_HOST,
+    MailAccount,
+    Settings,
+    load_settings,
+    resolve_config_path,
+)
+from dpm.core.errors import ConfigError, DpmError, MailSourceError, SecretError
 from dpm.core.logging import configure_logging
 from dpm.domain.classification import Weights
 from dpm.domain.profile import Profile
@@ -199,7 +208,7 @@ class Container:
         for account in settings.mail.accounts:
             source = sources.get(account.name)
             if source is None:
-                reason = f"{account.kind} 수집은 아직 지원하지 않음 (ADR 0009: eml_dir 먼저)"
+                reason = f"{account.kind} 수집은 아직 지원하지 않음 (eml_dir·imap 만, ADR 0011)"
                 checks.append(SkippedCheck(f"메일 '{account.name}'", reason))
             else:
                 checks.append(
@@ -233,19 +242,45 @@ class Container:
         return MailQueryService(self.uow_factory(), self.clock(), self.mail_sources())
 
     def mail_sources(self) -> list[MailSource]:
-        """설정의 메일 계정 중 수집할 수 있는 것 (지금은 eml_dir 만 — ADR 0009)."""
+        """설정의 메일 계정 중 수집할 수 있는 것 — eml_dir (ADR 0009)·imap (ADR 0011)."""
         sources: list[MailSource] = []
         for account in self.settings().mail.accounts:
+            folders = account.folders
             if account.kind == "eml_dir" and account.path is not None:
                 sources.append(
-                    EmlDirSource(
+                    EmlDirSource(account.name, account.path, inbox=folders.inbox, sent=folders.sent)
+                )
+            elif account.kind == "imap":
+                sources.append(
+                    ImapSource(
                         account.name,
-                        account.path,
-                        inbox=account.folders.inbox,
-                        sent=account.folders.sent,
+                        self._imap_connector(account),
+                        inbox=folders.inbox,
+                        sent=folders.sent,
                     )
                 )
         return sources
+
+    def _imap_connector(self, account: MailAccount) -> Callable[[], ImapConnection]:
+        """연결할 때마다 keyring 에서 비밀번호를 읽는다 (설정·로그에 남기지 않음)."""
+        secret_name = f"mail:{account.name}"
+
+        def connect() -> ImapConnection:
+            if not account.user:
+                raise MailSourceError(
+                    f"메일 계정 '{account.name}': 설정 파일에 user(로그인 주소)가 필요합니다"
+                )
+            try:
+                password = self.secret_store().get(secret_name)
+            except SecretError as exc:
+                raise MailSourceError(f"비밀번호를 읽을 수 없습니다: {exc}") from exc
+            if not password:
+                raise MailSourceError(
+                    f"메일 계정 '{account.name}' 비밀번호가 없습니다 — dpm secret set {secret_name}"
+                )
+            return ImaplibConnection.open(account.host, account.user, password)
+
+        return connect
 
     # ------------------------------------------------------------ 주기 작업
 

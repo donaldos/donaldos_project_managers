@@ -18,6 +18,7 @@ from dpm.core.config import (
     CONFIG_ENV_VAR,
     MailAccount,
     MailConfig,
+    MailFolders,
     PathsConfig,
     Settings,
     load_settings,
@@ -25,6 +26,7 @@ from dpm.core.config import (
 from dpm.core.config_writer import InitAnswers, render_config, write_config
 from tests.fakes.clock import DEFAULT_STAMP, FixedClock
 from tests.fakes.eml import eml_bytes, write_eml
+from tests.fakes.imap import FakeImapConnection, FakeImapServer
 from tests.fakes.keyring_backend import MemoryKeyring, keyring_backend
 from tests.fakes.secrets import InMemorySecretStore
 
@@ -185,9 +187,63 @@ def test_doctor_eml_폴더_계정을_읽기_전용으로_점검한다(
     assert "메일 '회사'" in result.output
     assert "받은편지함(Inbox) 1개" in result.output
     assert "보낸편지함(Sent) 1개" in result.output
-    assert "imap 수집은 아직 지원하지 않음" in result.output  # 옛서버
+    assert "user(로그인 주소)가 필요합니다" in result.output  # 옛서버 — 접속 전에 막힘
     assert sorted(p.stat().st_mtime_ns for p in mail_root.rglob("*.eml")) == before
     assert not settings.db_path.exists()
+
+
+def test_doctor_imap_계정은_비밀번호가_없으면_안내한다(
+    dpm: Callable[..., Result], tmp_path: Path
+) -> None:
+    settings = Settings(
+        paths=PathsConfig(data_dir=tmp_path / "data"),
+        mail=MailConfig(
+            accounts=[MailAccount(name="지메일", host="imap.gmail.com", user="me@gmail.com")]
+        ),
+    )
+
+    result = dpm("doctor", settings=settings)
+
+    assert "dpm secret set mail:지메일" in result.output
+
+
+def test_imap_계정은_keyring_비밀번호로_접속해_라벨을_가져온다(
+    dpm: Callable[..., Result], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = FakeImapServer()
+    server.folder("[Gmail]/Sent Mail", flags=["\\SENT"])
+    now = FixedClock().now()
+    server.add("업무라벨", eml_bytes(message_id="<g1@x>"), date=now - timedelta(days=1))
+    logins: list[tuple[str, str, str]] = []
+
+    def fake_open(host: str, user: str, password: str, **_: object) -> FakeImapConnection:
+        logins.append((host, user, password))
+        return server.connect()
+
+    monkeypatch.setattr("dpm.bootstrap.ImaplibConnection.open", fake_open)
+    settings = Settings(
+        paths=PathsConfig(data_dir=tmp_path / "data"),
+        mail=MailConfig(
+            accounts=[
+                MailAccount(
+                    name="지메일",
+                    host="imap.gmail.com",
+                    user="me@gmail.com",
+                    folders=MailFolders(inbox="업무라벨"),
+                )
+            ]
+        ),
+    )
+    secrets = InMemorySecretStore({"mail:지메일": "app-pw"})
+
+    doctor = dpm("doctor", settings=settings, secret_store=secrets)
+    fetched = dpm("mail", "fetch", settings=settings, secret_store=secrets)
+
+    assert "받은편지함(업무라벨) 1개" in doctor.output
+    assert fetched.exit_code == 0, fetched.output
+    assert "app-pw" not in doctor.output + fetched.output
+    assert logins[0] == ("imap.gmail.com", "me@gmail.com", "app-pw")
+    assert server.closed == server.opened
 
 
 def test_mail_fetch는_eml_폴더에서_가져와_DB_에_저장한다(

@@ -71,6 +71,9 @@
   - `dpm doctor` 에 메일 점검(폴더별 수·최근 수·샘플 헤더, 읽기 전용), `dpm init` 에서 eml 폴더 선택
   - 실제 폴더 확인(2026-12-04, 읽기만): 받은 404·보낸 315, 헤더 깨짐 0·건너뜀 0, 최근 30일(메일 날짜) 104통. 처음 열 때만 느림(약 2분, 백신 검사 추정), 다시 읽으면 720통 1.8초
   - 남김 → 2-2: 수집 상태(`mail_accounts.cursor`) 저장·`mails` 저장·중복 제거(실제 폴더에 같은 Message-ID 4건)·스레드, 수집 작업 등록, `dpm mail fetch`
+  - [x] IMAP 어댑터 (2026-12-08, ADR 0011): `kind = "imap"`, 표준 라이브러리 imaplib(새 의존성 없음), EXAMINE·BODY.PEEK 로 읽기 전용, 헤더·BODYSTRUCTURE(첨부 메타)만 수집, 원문은 볼 때만. Gmail 라벨을 `folders.inbox` 로 읽고 보낸편지함은 같은 대화(X-GM-THRID)만. 비밀번호는 keyring `mail:<계정>`(앱 비밀번호). eml_dir 와 병행(Message-ID 중복 제거)
+    - 실제 Gmail 확인(2026-12-08, `dpm doctor`, 읽기 전용): 라벨 폴더 찾음 273통·보낸편지함 자동 찾음(`\Sent`) 37통·최근 30일 71통, 앱 비밀번호 keyring 로그인 정상
+    - 남김: `dpm init` 의 imap 질문에 라벨 이름(folders.inbox) 추가 · 계정 여러 개 입력
 - [x] 2-2 수집 처리 **[참고+개선]**: 한글 인코딩, Message-ID 중복 제거, 받은·보낸 구분, 첨부 메타, 스레드 묶기(References/In-Reply-To 우선 + 제목 보조) (2026-12-04)
   - 완료: `mail_accounts`(이어받기 위치)·`mails`(헤더·첨부 메타·원문 위치, 본문 없음)·`mail_threads` (마이그레이션 0007), `MailIngestService` — 묶음 하나 = 트랜잭션 하나(메일 + 커서), 소스 읽는 동안은 트랜잭션 없음
   - 중복: Message-ID 하나에 한 통 (없으면 계정+원문 위치로 대체 ID). 방향: 보낸편지함이거나 보낸 사람이 '내 주소'(내 프로필)면 보냄

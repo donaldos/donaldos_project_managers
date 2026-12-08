@@ -151,7 +151,7 @@ def test_메일_소스_정상이면_폴더별_수와_최근_수() -> None:
     [
         (probe_of(sent=None), "보낸편지함 폴더를 찾지 못함"),
         (probe_of(sample_ok=False), "헤더를 읽지 못함"),
-        (probe_of(count=0, sent=None), "eml 파일이 없음"),
+        (probe_of(count=0, sent=None), "메일이 없음"),
     ],
 )
 def test_메일_소스_문제는_경고(probe: SourceProbe, problem: str) -> None:

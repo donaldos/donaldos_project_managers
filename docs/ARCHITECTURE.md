@@ -39,7 +39,7 @@ src/dpm/
 │                    #           SecretStore, Clock, *Repository, UnitOfWork
 ├── adapters/
 │   ├── db/          # SQLAlchemy 모델·리포지토리·UoW, alembic/
-│   ├── mail/        # eml_dir.py·headers.py·attachments.py·body.py(✔ ADR 0009), imap.py, gmail.py(후순위)
+│   ├── mail/        # eml_dir.py·headers.py·attachments.py·body.py(✔ ADR 0009), imap_source·imap_client·imap_proto.py(✔ ADR 0011), gmail.py(후순위)
 │   ├── llm/         # anthropic_api.py, claude_cli.py, fake.py
 │   ├── calendar/    # google.py
 │   ├── notify/      # slack.py
@@ -76,7 +76,7 @@ domain → (아무것도 의존하지 않음)
 | `contact_emails` ✔ | email(PK, 소문자), contact_id(FK CASCADE), position(0 = 대표) | 주소 하나 = 담당자 하나 |
 | `project_members` ✔ | project_id(FK CASCADE), contact_id(FK RESTRICT), role(pm/internal/customer/partner), added_at · PK(project_id, contact_id) | 이력 entity=project_member, entity_id=프로젝트 id |
 | `mail_accounts` ✔ | name(PK, 설정의 계정 이름), cursor(소스별 이어받기 위치, 불투명 문자열), first_fetch_at, last_fetch_at | 계정 정의는 설정 파일, DB 는 수집 상태만 · 비밀번호는 keyring |
-| `mails` ✔ | id, account, source_ref(원문 위치: eml_dir 은 상대 경로), folder(inbox/sent), direction(in/out), message_id(UNIQUE), thread_id(FK RESTRICT), subject, from_email·from_name, to_addrs·cc_addrs(JSON), sent_at, in_reply_to, references(JSON), size, attachments(JSON 메타), fetched_at, deleted_at | 본문 미저장 (원문은 소스에, ADR 0009) · 요약·메모 열은 2-3 에서 |
+| `mails` ✔ | id, account, source_ref(원문 위치: eml_dir 은 상대 경로, imap 은 `폴더/UIDVALIDITY-UID`), folder(inbox/sent), direction(in/out), message_id(UNIQUE), thread_id(FK RESTRICT), subject, from_email·from_name, to_addrs·cc_addrs(JSON), sent_at, in_reply_to, references(JSON), size, attachments(JSON 메타), fetched_at, deleted_at | 본문 미저장 (원문은 소스에, ADR 0009) · 요약·메모 열은 2-3 에서 |
 | `mail_threads` ✔ | id, subject_key, first_at, last_at, mail_count | 묶는 규칙은 `domain/threading.py` |
 | `thread_classifications` ✔ | thread_id(PK, FK CASCADE), category(work/note/ad/other), project_id(FK SET NULL), verdict(manual/rule/thread/ambiguous/none), rules_hash, mail_count, classified_at | 규칙 분류 결과 (ADR 0010) · 지문·메일 수가 바뀌면 다시 분류 |
 | `mail_classifications` ✔ | mail_id(PK, FK CASCADE), category, project_id(FK SET NULL), verdict, score, candidates(JSON: 프로젝트·점수·이유), classified_at | 메일마다 근거 |
@@ -121,7 +121,7 @@ backup_dir = ""
 
 [[mail.accounts]]
 name = "회사"
-kind = "eml_dir"             # eml 폴더 읽기 (ADR 0009) · imap 은 host·user + 비밀번호
+kind = "eml_dir"             # eml 폴더 읽기 (ADR 0009) · imap 은 host·user + keyring 비밀번호 (ADR 0011)
 path = 'D:\MailBackup'       # 그 아래 받은·보낸 폴더만 읽음
 folders = { inbox = "INBOX", sent = "auto" }
 interval_min = 10

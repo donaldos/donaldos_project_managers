@@ -17,7 +17,7 @@ from email.policy import compat32
 from email.utils import getaddresses, parsedate_to_datetime
 from typing import BinaryIO
 
-from dpm.domain.mail import Address
+from dpm.domain.mail import Address, MailFolderRole, RawMail
 
 HEAD_MAX_BYTES = 512 * 1024  # 헤더가 이보다 길면 잘라서 읽는다 (본문·첨부는 읽지 않음)
 _CHUNK = 16 * 1024
@@ -129,3 +129,22 @@ def one_id(msg: Message, name: str) -> str:
 
 def many_ids(msg: Message, name: str) -> tuple[str, ...]:
     return tuple(_ID.findall(raw(msg, name)))
+
+
+def raw_mail(head: bytes, *, ref: str, folder: MailFolderRole, size: int) -> RawMail:
+    """헤더 바이트 → RawMail (eml 폴더·IMAP 공통). 첨부는 소스가 따로 채운다."""
+    msg = parse_head(head)
+    senders = addresses(msg, "From")
+    return RawMail(
+        ref=ref,
+        folder=folder,
+        message_id=one_id(msg, "Message-ID"),
+        subject=decode_words(raw(msg, "Subject")),
+        sender=senders[0] if senders else None,
+        to=addresses(msg, "To"),
+        cc=addresses(msg, "Cc"),
+        sent_at=date_utc(msg),
+        in_reply_to=one_id(msg, "In-Reply-To"),
+        references=many_ids(msg, "References"),
+        size=size,
+    )
