@@ -68,8 +68,17 @@ model_fast = "claude-haiku-5-5"
 send_body = false            # true 면 메일 본문도 AI 로 보낸다 (기본: 제목·메타데이터만, ADR 0008)
 daily_budget_usd = 1.0
 
+# 캘린더 일정을 대시보드에 보여 준다 — 읽기만 함 (ADR 0012).
+# 구글 캘린더 → 설정 → 해당 캘린더 → '캘린더 통합' → 'iCal 형식의 비공개 주소' 를 복사해
+# `dpm secret set calendar:<name>` 으로 저장한다 (주소는 비밀번호와 같다: 설정 파일에 넣지 않는다).
 [calendar]
 enabled = false
+timezone = ""                # 빈 값이면 이 PC 시간대. 예: "Asia/Seoul"
+days_around = 3              # 오늘 앞뒤 며칠 (3 이면 7일)
+
+# [[calendar.sources]]
+# name = "업무"                       # 비밀값 이름 calendar:업무
+# calendar_name = "회사 업무 캘린더"   # 적으면 이 이름의 캘린더일 때만 보여 준다 (다른 주소를 넣은 실수 방지)
 
 [notify.slack]
 enabled = false

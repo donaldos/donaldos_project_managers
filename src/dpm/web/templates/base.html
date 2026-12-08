@@ -6,7 +6,7 @@
   <title>{% block title %}DPM{% endblock %} · DPM</title>
   {# CSP 가 인라인 스타일·eval 을 막으므로 HTMX 의 해당 기능을 끈다 #}
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false}'>
-  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}?v={{ asset_stamp }}">
   <script src="{{ url_for('static', path='vendor/htmx.min.js') }}" defer></script>
 </head>
 {# hx-headers: 모든 HTMX 요청에 CSRF 토큰 헤더를 붙인다 (상속됨) #}

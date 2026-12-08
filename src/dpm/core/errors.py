@@ -40,6 +40,10 @@ class MailSourceError(DpmError):
     """메일 소스(eml 폴더·IMAP 등)를 읽을 수 없음. 개별 메일 하나의 문제는 건너뛰고 보고한다."""
 
 
+class CalendarError(DpmError):
+    """캘린더를 읽을 수 없음. 메시지에 비공개 주소(비밀값)를 넣지 않는다."""
+
+
 class NotFoundError(DpmError):
     """요청한 항목이 없음 (이미 삭제됐거나 잘못된 id)."""
 

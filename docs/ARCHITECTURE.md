@@ -41,7 +41,7 @@ src/dpm/
 │   ├── db/          # SQLAlchemy 모델·리포지토리·UoW, alembic/
 │   ├── mail/        # eml_dir.py·headers.py·attachments.py·body.py(✔ ADR 0009), imap_source·imap_client·imap_proto.py(✔ ADR 0011), gmail.py(후순위)
 │   ├── llm/         # anthropic_api.py, claude_cli.py, fake.py
-│   ├── calendar/    # google.py
+│   ├── calendar/    # ical.py·recurrence.py·ical_source.py(✔ 읽기, ADR 0012), google.py(쓰기, 5-2)
 │   ├── notify/      # slack.py
 │   └── secrets/     # keyring_store.py
 ├── services/        # 유스케이스: audit, organizations, projects, contacts, mail_ingest, mail_query, mail_classify,

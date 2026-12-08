@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import uvicorn
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
 from dpm import __version__
+from dpm.adapters.calendar.ical_source import IcalSource
 from dpm.adapters.db.admin import SqliteDatabaseAdmin
 from dpm.adapters.db.engine import create_sqlite_engine
 from dpm.adapters.db.health import DatabaseCheck
@@ -37,18 +40,26 @@ from dpm.core.config import (
     load_settings,
     resolve_config_path,
 )
-from dpm.core.errors import ConfigError, DpmError, MailSourceError, SecretError
+from dpm.core.errors import CalendarError, ConfigError, DpmError, MailSourceError, SecretError
 from dpm.core.logging import configure_logging
 from dpm.domain.classification import Weights
 from dpm.domain.profile import Profile
+from dpm.ports.calendar import CalendarSource
 from dpm.ports.clock import Clock
 from dpm.ports.health import HealthCheck
 from dpm.ports.mail import MailSource
 from dpm.ports.secrets import SecretStore
 from dpm.ports.uow import UnitOfWorkFactory
 from dpm.services.audit import AuditService
+from dpm.services.calendar import CalendarService
 from dpm.services.contacts import ContactService
-from dpm.services.doctor import DoctorService, MailSourceCheck, SecretsCheck, SkippedCheck
+from dpm.services.doctor import (
+    CalendarCheck,
+    DoctorService,
+    MailSourceCheck,
+    SecretsCheck,
+    SkippedCheck,
+)
 from dpm.services.jobs import JobRecorder
 from dpm.services.mail_classify import MailClassifyService
 from dpm.services.mail_ingest import AccountSource, MailIngestService
@@ -86,6 +97,7 @@ class Container:
         self._secrets: SecretService | None = None
         self._engine: Engine | None = None
         self._uow_factory: UnitOfWorkFactory | None = None
+        self._calendar_sources: list[CalendarSource] | None = None
 
     # ------------------------------------------------------------ 기반
 
@@ -199,8 +211,16 @@ class Container:
                 KeyringCheck(),
                 SecretsCheck(settings, self.secret_store()),
                 *self._mail_checks(settings),
+                *self._calendar_checks(settings),
             ]
         return DoctorService(checks)
+
+    def _calendar_checks(self, settings: Settings) -> list[HealthCheck]:
+        cfg = settings.calendar
+        return [
+            CalendarCheck(source, self.clock(), tz=self.local_tz(), around=cfg.days_around)
+            for source in self.calendar_sources()
+        ]
 
     def _mail_checks(self, settings: Settings) -> list[HealthCheck]:
         sources = {s.name: s for s in self.mail_sources()}
@@ -281,6 +301,54 @@ class Container:
             return ImaplibConnection.open(account.host, account.user, password)
 
         return connect
+
+    # ------------------------------------------------------------ 캘린더 (ADR 0012)
+
+    def local_tz(self) -> tzinfo:
+        """설정의 시간대, 없으면 이 PC 의 시간대."""
+        name = self.settings().calendar.timezone
+        if name:
+            return ZoneInfo(name)
+        local = datetime.now().astimezone().tzinfo
+        return local if local is not None else UTC
+
+    def calendar(self) -> CalendarService:
+        cfg = self.settings().calendar
+        return CalendarService(
+            self.calendar_sources(), self.clock(), tz=self.local_tz(), around=cfg.days_around
+        )
+
+    def calendar_sources(self) -> list[CalendarSource]:
+        """받은 캘린더를 잠깐 기억하도록 Container 가 살아 있는 동안 같은 객체를 쓴다."""
+        if self._calendar_sources is None:
+            cfg = self.settings().calendar
+            sources: list[CalendarSource] = []
+            if cfg.enabled:
+                sources = [
+                    IcalSource(
+                        s.name,
+                        self._calendar_url(s.name),
+                        default_tz=self.local_tz(),
+                        expect_name=s.calendar_name,
+                    )
+                    for s in cfg.sources
+                ]
+            self._calendar_sources = sources
+        return self._calendar_sources
+
+    def _calendar_url(self, name: str) -> Callable[[], str]:
+        secret_name = f"calendar:{name}"
+
+        def url() -> str:
+            try:
+                value = self.secret_store().get(secret_name)
+            except SecretError as exc:
+                raise CalendarError(f"비공개 주소를 읽을 수 없습니다: {exc}") from exc
+            if not value:
+                raise CalendarError(f"비공개 주소가 없습니다 — dpm secret set {secret_name}")
+            return value.strip()
+
+        return url
 
     # ------------------------------------------------------------ 주기 작업
 

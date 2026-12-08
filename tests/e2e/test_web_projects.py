@@ -235,6 +235,23 @@ def test_조직_도메인_중복은_폼_오류(browser: Browser) -> None:
     assert "다른 조직에 이미 등록된 도메인" in res.text
 
 
+def test_대시보드는_사용_중인_프로젝트와_진행_수를_보여_준다(browser: Browser) -> None:
+    assert "아직 프로젝트가 없습니다" in browser.get("/")
+    browser.post("/projects", PROJECT)
+    browser.post("/projects", PROJECT | {"code": "PRJ-2", "name": "대기 건", "status": "waiting"})
+    archived = redirect_of(browser.post("/projects", PROJECT | {"code": "PRJ-3", "name": "옛것"}))
+    browser.post(f"{archived}/archive")
+
+    html = browser.get("/")
+
+    assert "아직 프로젝트가 없습니다" not in html
+    assert "첫 프로젝트" in html and "대기 건" in html
+    assert "옛것" not in html  # 보관된 프로젝트는 빼고
+    kpi = re.search(r"진행 프로젝트</span><span class=\"kpi-value\">(\d+)<", html)
+    assert kpi and kpi.group(1) == "1"  # '진행' 상태만 센다
+    assert "/mails?project=" in html
+
+
 def test_메뉴에_새_화면이_있다(browser: Browser) -> None:
     html = browser.get("/")
     for href in ("/projects", "/organizations", "/history"):

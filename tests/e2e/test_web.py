@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from datetime import UTC
 
 import pytest
 from fastapi import FastAPI
@@ -13,8 +14,10 @@ from dpm import __version__
 from dpm.bootstrap import Container
 from dpm.core.config import MeConfig, Settings
 from dpm.domain.profile import Profile
+from dpm.services.calendar import CalendarService
 from dpm.web.app import create_app
 from dpm.web.security import CSRF_COOKIE
+from tests.fakes.clock import FixedClock
 
 BASE_URL = "http://127.0.0.1:8765"
 SAME_ORIGIN = BASE_URL
@@ -28,6 +31,16 @@ class FakeProfiles:
         return self._profile
 
 
+class EmptyList:
+    """대시보드가 묻는 목록 — 이 테스트는 데이터가 없는 레이아웃·보안만 본다."""
+
+    def find(self, **_: object) -> list[object]:
+        return []
+
+    def unclassified_count(self) -> int:
+        return 0
+
+
 class FakeServices:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
@@ -37,6 +50,18 @@ class FakeServices:
 
     def profile(self) -> FakeProfiles:
         return FakeProfiles(self._settings.me.name)
+
+    def projects(self) -> EmptyList:
+        return EmptyList()
+
+    def organizations(self) -> EmptyList:
+        return EmptyList()
+
+    def mail_query(self) -> EmptyList:
+        return EmptyList()
+
+    def calendar(self) -> CalendarService:
+        return CalendarService([], FixedClock(), tz=UTC)
 
 
 @pytest.fixture
@@ -87,7 +112,7 @@ def test_대시보드는_기본_레이아웃으로_그려진다(client: TestClie
     assert "아직 프로젝트가 없습니다" in html
     assert 'aria-current="page"' in html
     assert "/static/vendor/htmx.min.js" in html
-    assert "/static/app.css" in html
+    assert re.search(r"/static/app\.css\?v=[0-9a-f]{10}\"", html)  # 바뀌면 캐시 대신 새로 받음
     assert f"dpm {__version__}" in html
 
 

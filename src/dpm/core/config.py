@@ -13,6 +13,7 @@ import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from platformdirs import user_config_path, user_data_path
 from pydantic import (
@@ -135,8 +136,35 @@ class AIConfig(_Section):
     daily_budget_usd: float = Field(default=1.0, ge=0)
 
 
+class CalendarSourceConfig(_Section):
+    """읽어 올 캘린더 하나 (ADR 0012). 비공개 iCal 주소는 keyring `calendar:<name>` 에."""
+
+    name: str = Field(min_length=1)
+    kind: Literal["ical"] = "ical"
+    # 적으면 캘린더 이름이 같을 때만 보여 준다 (다른 캘린더 주소를 넣은 실수 방지)
+    calendar_name: str = ""
+
+
 class CalendarConfig(_Section):
     enabled: bool = False
+    # 빈 값이면 이 PC 의 시간대. 예: "Asia/Seoul"
+    timezone: str = ""
+    # 대시보드: 오늘 앞뒤 며칠을 보여 줄지 (3 이면 7일)
+    days_around: int = Field(default=3, ge=0, le=14)
+    sources: list[CalendarSourceConfig] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.timezone:
+            try:
+                ZoneInfo(self.timezone)
+            except (ZoneInfoNotFoundError, ValueError):
+                raise ValueError(f"모르는 시간대입니다: {self.timezone}") from None
+        names = [s.name for s in self.sources]
+        dup = sorted({n for n in names if names.count(n) > 1})
+        if dup:
+            raise ValueError(f"캘린더 이름이 중복됩니다: {', '.join(dup)}")
+        return self
 
 
 class SlackConfig(_Section):

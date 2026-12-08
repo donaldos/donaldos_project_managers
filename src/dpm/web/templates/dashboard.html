@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import badge %}
 
 {% block title %}대시보드{% endblock %}
 
@@ -9,14 +10,79 @@
 </section>
 
 <section class="kpis" aria-label="요약">
-  <div class="kpi"><span class="kpi-label">진행 프로젝트</span><span class="kpi-value">—</span></div>
-  <div class="kpi"><span class="kpi-label">열린 이슈</span><span class="kpi-value">—</span></div>
-  <div class="kpi"><span class="kpi-label">오늘 할 일</span><span class="kpi-value">—</span></div>
-  <div class="kpi"><span class="kpi-label">응답 대기</span><span class="kpi-value">—</span></div>
+  <a class="kpi" href="/projects?status=active">
+    <span class="kpi-label">진행 프로젝트</span><span class="kpi-value">{{ active_count }}</span>
+  </a>
+  <a class="kpi" href="/mails/unclassified">
+    <span class="kpi-label">미분류 메일</span><span class="kpi-value">{{ unclassified_count }}</span>
+  </a>
+  <div class="kpi"><span class="kpi-label">열린 이슈</span><span class="kpi-value muted" title="3단계에서 제공">준비 중</span></div>
+  {% if week.configured %}
+  <a class="kpi" href="#week">
+    <span class="kpi-label">오늘 일정</span><span class="kpi-value">{{ week.today.events | length if week.today else 0 }}</span>
+  </a>
+  {% else %}
+  <div class="kpi"><span class="kpi-label">오늘 일정</span><span class="kpi-value muted" title="설정 파일의 [calendar]">캘린더 미설정</span></div>
+  {% endif %}
 </section>
 
+{% if week.configured %}
+<section id="week" aria-label="오늘 앞뒤 일정">
+  <h2>일정 <span class="muted small">오늘 앞뒤 {{ (week.days | length) // 2 }}일 · 구글 캘린더에서 읽기만 함</span></h2>
+  {% for problem in week.problems %}<p class="alert alert-error">{{ problem }}</p>{% endfor %}
+  <ol class="week">
+    {% for d in week.days %}
+    <li class="day{% if d.today %} day-today{% endif %}{% if d.weekend %} day-weekend{% endif %}"
+        {% if d.today %}aria-current="date"{% endif %}>
+      <div class="day-head">
+        <span class="day-date">{{ d.day.month }}/{{ d.day.day }}</span>
+        <span class="day-wd">{{ d.weekday }}{% if d.today %} · 오늘{% endif %}</span>
+      </div>
+      {% if d.events %}
+      <ul class="day-events">
+        {% for e in d.events %}
+        <li class="event{% if e.all_day %} event-allday{% endif %}" title="{{ e.title }}{% if e.location %} · {{ e.location }}{% endif %}">
+          <span class="event-time">{{ e.time_label(week.tz) }}</span>
+          <span class="event-title">{{ e.title }}</span>
+          {% if e.location %}<span class="event-place muted">{{ e.location }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted small day-empty">일정 없음</p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+{% if projects %}
+<section>
+  <h2>사용 중인 프로젝트</h2>
+  <table class="table">
+    <thead>
+      <tr><th>코드</th><th>이름</th><th>고객사</th><th>상태</th><th>중요도</th><th>기간</th><th>메일</th></tr>
+    </thead>
+    <tbody>
+    {% for p in projects %}
+      <tr>
+        <td><a href="/projects/{{ p.id }}">{{ p.code }}</a></td>
+        <td>{{ p.name }}</td>
+        <td>{{ org_names.get(p.org_id, "—") if p.org_id else "—" }}</td>
+        <td>{{ badge(p.status) }}</td>
+        <td>{{ badge(p.priority) }}</td>
+        <td class="nowrap">{{ period(p.start_date, p.end_date) }}</td>
+        <td><a href="/mails?project={{ p.id }}">메일 보기</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
 <section class="empty">
   <h2>아직 프로젝트가 없습니다</h2>
   <p class="muted"><a href="/projects/new">프로젝트 화면</a>에서 등록하세요.</p>
 </section>
+{% endif %}
 {% endblock %}

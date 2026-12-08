@@ -56,6 +56,33 @@ a { color: var(--accent); }
 }
 .kpi-label { color: var(--muted); font-size: .875rem; }
 .kpi-value { font-size: 1.75rem; font-weight: 700; }
+.kpi-value.muted { font-size: 1rem; font-weight: 400; padding-top: .6rem; }
+a.kpi { color: inherit; text-decoration: none; }
+a.kpi:hover { border-color: var(--accent); }
+
+/* 대시보드: 오늘 앞뒤 일정 (ADR 0012) */
+.week {
+  list-style: none; margin: 0 0 1.5rem; padding: 0;
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem;
+}
+@media (max-width: 900px) { .week { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
+.day {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: .6rem; min-height: 8rem; min-width: 0;
+}
+.day-today { border: 2px solid var(--accent); background: var(--accent-soft); }
+.day-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: .4rem; }
+.day-date { font-weight: 700; }
+.day-wd { color: var(--muted); font-size: .85rem; }
+.day-today .day-wd { color: var(--accent); font-weight: 600; }
+.day-weekend .day-wd { color: var(--danger); }
+.day-empty { margin: .5rem 0 0; }
+.day-events { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.event { font-size: .85rem; line-height: 1.3; border-left: 3px solid var(--accent); padding-left: .4rem; }
+.event-allday { border-left-color: var(--muted); }
+.event-time { display: block; color: var(--muted); font-size: .75rem; }
+.event-title { display: block; overflow-wrap: anywhere; }
+.event-place { display: block; font-size: .75rem; overflow-wrap: anywhere; }
 
 .empty {
   padding: 3rem 1rem; text-align: center;

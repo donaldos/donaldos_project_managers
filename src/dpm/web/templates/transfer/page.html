@@ -43,5 +43,5 @@
   </form>
   <div id="import-result" aria-live="polite"></div>
 </section>
-<script src="{{ url_for('static', path='transfer.js') }}" defer></script>
+<script src="{{ url_for('static', path='transfer.js') }}?v={{ asset_stamp }}" defer></script>
 {% endblock %}

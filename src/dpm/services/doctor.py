@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import tzinfo
 
 from dpm.core.config import Settings
-from dpm.core.errors import MailSourceError, SecretError
+from dpm.core.errors import CalendarError, MailSourceError, SecretError
+from dpm.domain.calendar import days_around, window
 from dpm.domain.health import CheckResult, CheckStatus
+from dpm.ports.calendar import CalendarSource
 from dpm.ports.clock import Clock
 from dpm.ports.health import HealthCheck
 from dpm.ports.mail import MailSource
@@ -20,6 +23,11 @@ def required_secrets(settings: Settings) -> list[tuple[str, str]]:
         for account in settings.mail.accounts
         if account.kind == "imap"
     ]
+    if settings.calendar.enabled:
+        needed += [
+            (f"calendar:{s.name}", f"캘린더 '{s.name}' 비공개 주소")
+            for s in settings.calendar.sources
+        ]
     if settings.ai.enabled and settings.ai.provider == "anthropic":
         needed.append(("anthropic", "Anthropic API 키"))
     return needed
@@ -81,6 +89,32 @@ class MailSourceCheck:
                 self.name, CheckStatus.WARN, f"{detail} — {'; '.join(problems)}", hint
             )
         return CheckResult(self.name, CheckStatus.OK, detail)
+
+
+class CalendarCheck:
+    """캘린더를 실제로 받아 이름과 오늘 앞뒤 일정 수를 본다 (ADR 0012). 읽기만 한다."""
+
+    def __init__(self, source: CalendarSource, clock: Clock, *, tz: tzinfo, around: int) -> None:
+        self.name = f"캘린더 '{source.name}'"
+        self._source = source
+        self._clock = clock
+        self._tz = tz
+        self._around = around
+
+    def run(self) -> CheckResult:
+        today = self._clock.now().astimezone(self._tz).date()
+        start, end = window(days_around(today, self._around), self._tz)
+        try:
+            feed = self._source.events(start, end)
+        except CalendarError as exc:
+            hint = f"dpm secret set calendar:{self._source.name}  # iCal 형식의 비공개 주소"
+            return CheckResult(self.name, CheckStatus.FAIL, str(exc), hint)
+        days = self._around * 2 + 1
+        return CheckResult(
+            self.name,
+            CheckStatus.OK,
+            f"'{feed.name}' · 오늘 앞뒤 {days}일 일정 {len(feed.events)}개",
+        )
 
 
 class SkippedCheck:
