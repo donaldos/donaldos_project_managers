@@ -1,5 +1,5 @@
 {# 받은 메일 AI 정리 (ADR 0014) — m: 메일, d: 정리(없으면 None), blocked: 정리할 수 없는 이유
-   버튼은 이 블록 전체를 새 결과로 바꾼다 (hx-swap outerHTML). 오류는 화면 위 알림으로. #}
+   버튼은 이 블록 전체를 새 결과로 바꾼다 (hx-swap outerHTML). 오류는 버튼 아래 #digest-error-{id} 로. #}
 <section class="digest" id="digest-{{ m.id }}" aria-label="AI 정리">
   {% if d %}
   <header class="digest-head">
@@ -48,5 +48,6 @@
     <span class="htmx-indicator muted small">Claude 가 정리하는 중… (보통 10~30초)</span>
     {% if not d and not sends_body %}<span class="muted small">본문 전송이 꺼져 있어 제목·메타데이터로만 정리합니다</span>{% endif %}
   </form>
+  <div id="digest-error-{{ m.id }}" class="digest-error" aria-live="polite"></div>
   {% endif %}
 </section>

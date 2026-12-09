@@ -70,15 +70,17 @@ def test_정리하면_블록이_결과로_바뀌고_다시_열어도_보인다(c
     assert "견적서 수정 요청" in ok(client, url)
 
 
-def test_AI_오류는_알림으로(client: TestClient, llm: FakeLLM) -> None:
-    _, (received, sent) = first_thread(client)
+def test_AI_오류는_버튼_옆에(client: TestClient, llm: FakeLLM) -> None:
+    url, (received, sent) = first_thread(client)
     llm.error = "요청 한도를 넘었습니다. 잠시 뒤 다시 시도하세요"
     token = csrf(client)
 
     res = client.post(f"/mails/{received}/digest", headers={"x-csrf-token": token})
     out = client.post(f"/mails/{sent}/digest", headers={"x-csrf-token": token})
 
-    assert res.headers["HX-Retarget"] == "#flash" and "요청 한도" in res.text
+    # 화면 위쪽 알림은 스크롤에 가려 안 보이므로, 그 메일의 버튼 아래 자리로
+    assert res.headers["HX-Retarget"] == f"#digest-error-{received}" and "요청 한도" in res.text
+    assert f'id="digest-error-{received}"' in ok(client, url)
     assert "받은 메일에만" in out.text
     assert client.post(f"/mails/{received}/digest").status_code == 403  # CSRF
 
@@ -94,4 +96,4 @@ def test_AI_가_꺼져_있으면_버튼_대신_안내(tmp_path: Path, mail_root:
 
     assert "AI 정리가 꺼져 있습니다" in html
     assert f'hx-post="/mails/{received}/digest"' not in html
-    assert "꺼져" in res.text and res.headers["HX-Retarget"] == "#flash"
+    assert "꺼져" in res.text and res.headers["HX-Retarget"] == f"#digest-error-{received}"

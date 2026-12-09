@@ -253,6 +253,8 @@ details[open] > summary > .when-closed { display: none; }
 .digest-list li { margin: .15rem 0; }
 .digest-meta { margin: .5rem 0 0; }
 .digest-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .4rem; }
+.digest-error:empty { display: none; }
+.digest-error { margin-top: .4rem; }
 .badge-ai { background: var(--accent); color: #fff; }
 .badge-due { color: var(--danger); border: 1px solid currentColor; }
 .badge-owner-me { background: var(--accent); color: #fff; }

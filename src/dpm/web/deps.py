@@ -85,9 +85,13 @@ def hx_refresh() -> Response:
     return Response(status_code=200, headers={"HX-Refresh": "true"})
 
 
-def flash(request: Request, message: str, *, kind: str = "error") -> HTMLResponse:
-    """버튼 동작이 실패했을 때 — 페이지 위쪽 알림 영역(#flash)에 메시지를 띄운다."""
+def flash(
+    request: Request, message: str, *, kind: str = "error", target: str = "#flash"
+) -> HTMLResponse:
+    """버튼 동작이 실패했을 때 — 알림 영역(기본: 페이지 위쪽 #flash)에 메시지를 띄운다.
+
+    버튼이 화면 아래쪽에 있으면 target 으로 버튼 옆 자리를 준다 (위쪽 알림은 안 보일 수 있음)."""
     response = render(request, "_flash.html", {"message": message, "kind": kind})
-    response.headers["HX-Retarget"] = "#flash"
+    response.headers["HX-Retarget"] = target
     response.headers["HX-Reswap"] = "innerHTML"
     return response

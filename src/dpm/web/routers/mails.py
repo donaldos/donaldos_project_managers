@@ -125,7 +125,8 @@ def make_digest(request: Request, mail_id: str, form: FormData) -> Response:
         digest, _ = svc.digest(mail_id, force=form.get("force") == "1")
         mail = services(request).mail_query().mail(mail_id)
     except (DomainError, DpmError) as exc:
-        return flash(request, str(exc))
+        # 버튼 바로 옆에 — 이전 정리 결과는 그대로 둔다
+        return flash(request, str(exc), target=f"#digest-error-{mail_id}")
     return render(
         request,
         "mails/_digest.html",
