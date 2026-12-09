@@ -26,6 +26,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from dpm.adapters.db.types import UTCDateTime
 from dpm.domain.classification import MailCategory, Verdict
 from dpm.domain.mail import MailFolderRole
+from dpm.domain.mail_handling import HandlingStatus, ResolutionMethod
 from dpm.domain.mail_store import MailDirection
 from dpm.domain.members import ProjectRole
 from dpm.domain.organizations import OrgKind
@@ -284,6 +285,27 @@ class ThreadAssignmentRow(Base):
         ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
     assigned_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
+class ThreadHandlingRow(Base):
+    """메일 스레드 처리 기록 (ADR 0013) — 상태·처리 방법·메모. 이력은 audit_log."""
+
+    __tablename__ = "thread_handling"
+    __table_args__ = (
+        CheckConstraint(_one_of("status", [s.value for s in HandlingStatus]), name="status"),
+        CheckConstraint(
+            "method IS NULL OR " + _one_of("method", [m.value for m in ResolutionMethod]),
+            name="method",
+        ),
+    )
+
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("mail_threads.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(String(10), index=True)
+    method: Mapped[str | None] = mapped_column(String(20))
+    note: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime())
 
 
 class MailClassificationRow(Base):

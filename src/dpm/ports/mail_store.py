@@ -11,6 +11,7 @@ from dpm.domain.classification import (
     ThreadAssignment,
     ThreadClassification,
 )
+from dpm.domain.mail_handling import ThreadHandling
 from dpm.domain.mail_query import MailFilter, ThreadSummary
 from dpm.domain.mail_store import Mail, MailAccountState, MailThread
 
@@ -115,4 +116,18 @@ class MailClassificationRepository(Protocol):
 
     def unassign(self, thread_id: str) -> bool:
         """지정을 지운다. 지운 것이 있었는지."""
+        ...
+
+
+class MailHandlingRepository(Protocol):
+    """메일 스레드 처리 기록 (ADR 0013). `UnitOfWork.handling` 으로 쓴다."""
+
+    def get(self, thread_id: str) -> ThreadHandling | None: ...
+
+    def of_threads(self, thread_ids: Sequence[str]) -> dict[str, ThreadHandling]:
+        """{thread_id: 기록} — 기록이 없는 스레드는 빠진다."""
+        ...
+
+    def save(self, handling: ThreadHandling) -> None:
+        """없으면 추가, 있으면 덮어쓴다."""
         ...

@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse
 
 from dpm.domain.audit import AuditAction, AuditEntry
 from dpm.web.deps import render, services
-from dpm.web.present import ENTITY_LABELS
+from dpm.web.present import ENTITY_LABELS, HANDLING_ENTITY
 
 router = APIRouter()
 
@@ -29,6 +29,7 @@ def history(request: Request, entity: str = "") -> HTMLResponse:
     contacts = svc.contacts().find(archived=None)
     titles[("profile", "me")] = "내 프로필"
     titles |= {("contact", c.id): c.name for c in contacts}
+    titles |= {_key(e): "메일 스레드" for e in entries if e.entity == HANDLING_ENTITY}
     for e in entries:  # 삭제된 항목은 삭제 이력에 남은 값으로
         if e.action == AuditAction.DELETED:
             titles.setdefault(_key(e), _title_from_diff(e))

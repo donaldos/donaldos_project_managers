@@ -1,4 +1,4 @@
-"""메일 목록 조회(find_threads) — 정렬·쪽 나누기·LIKE 특수문자·응답 대기·지운 메일 제외."""
+"""메일 목록 조회(find_threads) — 정렬·쪽 나누기·LIKE 특수문자·처리 상태·지운 메일 제외."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from dpm.adapters.db.uow import SqlAlchemyUnitOfWorkFactory
 from dpm.domain.mail import Address, MailFolderRole
+from dpm.domain.mail_handling import ThreadHandling
 from dpm.domain.mail_query import PAGE_SIZE, MailFilter
 from dpm.domain.mail_store import Mail, MailDirection, MailThread
 
@@ -91,7 +92,49 @@ def test_응답_대기는_마지막_메일이_받은_메일(uow_factory: SqlAlch
         mail("q3", "t2", T0 + timedelta(hours=2)),  # 다시 질문 → 대기
     )
 
-    assert find(uow_factory, MailFilter(awaiting=True))[0] == ["t2"]
+    assert find(uow_factory, MailFilter(status="waiting"))[0] == ["t2"]
+
+
+def record(
+    uow_factory: SqlAlchemyUnitOfWorkFactory, thread: str, status: str, at: datetime
+) -> None:
+    method = "portal_reply" if status == "done" else ""
+    with uow_factory() as uow:
+        uow.handling.save(ThreadHandling.record(thread, status=status, method=method, now=at))
+        uow.commit()
+
+
+def test_처리_상태는_기록이_우선이고_완료_뒤_새_메일이면_응답_대기(
+    uow_factory: SqlAlchemyUnitOfWorkFactory,
+) -> None:
+    seed(
+        uow_factory,
+        mail("a", "t1", T0),  # 기록 없음 · 받은 메일 → 응답 대기
+        mail("b", "t2", T0),  # 검토 중으로 기록
+        mail("c", "t3", T0),  # 포털로 답하고 완료
+        mail("d", "t4", T0),  # 완료 뒤 새 메일
+        mail("e", "t5", T0, out=True),  # 기록 없음 · 내가 마지막 → 상태 없음
+    )
+    record(uow_factory, "t2", "reviewing", T0 + timedelta(hours=1))
+    record(uow_factory, "t3", "done", T0 + timedelta(hours=1))
+    record(uow_factory, "t4", "done", T0 + timedelta(hours=1))
+    seed_more(uow_factory, mail("d2", "t4", T0 + timedelta(hours=2)))
+
+    assert sorted(find(uow_factory, MailFilter(status="waiting"))[0]) == ["t1", "t4"]
+    assert find(uow_factory, MailFilter(status="reviewing"))[0] == ["t2"]
+    assert find(uow_factory, MailFilter(status="done"))[0] == ["t3"]
+    with uow_factory() as uow:
+        items, _ = uow.mails.find_threads(MailFilter(), since=None, limit=50)
+    by_id = {s.thread.id: s for s in items}
+    assert by_id["t4"].reopened and by_id["t4"].handling is not None
+    assert by_id["t5"].status is None
+
+
+def seed_more(uow_factory: SqlAlchemyUnitOfWorkFactory, m: Mail) -> None:
+    with uow_factory() as uow:
+        uow.mails.update_thread(uow.mails.get_thread(m.thread_id).with_mail(m.at))
+        uow.mails.add(m)
+        uow.commit()
 
 
 def test_보낸_사람_조건은_스레드_안_아무_메일이나(uow_factory: SqlAlchemyUnitOfWorkFactory) -> None:

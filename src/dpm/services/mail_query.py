@@ -56,9 +56,10 @@ class MailQueryService:
             mails = uow.mails.in_thread(thread_id)
             classification = uow.classifications.of_thread(thread_id)
             mail_classes = uow.classifications.of_mails(thread_id)
+            handling = uow.handling.get(thread_id)
         if not mails:
             raise NotFoundError("메일 스레드를 찾을 수 없습니다")
-        return ThreadSummary(thread, tuple(mails), classification, mail_classes)
+        return ThreadSummary(thread, tuple(mails), classification, mail_classes, handling)
 
     def project_names(self) -> dict[str, str]:
         """분류 표시·필터용 {프로젝트 id: 이름}. 사용 중인 것부터, 보관된 것도 이름은 보여 준다."""

@@ -11,6 +11,7 @@ from datetime import date, datetime
 from typing import Any
 
 from dpm.domain.audit import AuditAction, AuditEntry
+from dpm.domain.mail_handling import HandlingStatus, ResolutionMethod, ThreadHandling
 from dpm.domain.members import ProjectMember, ProjectRole
 from dpm.domain.organizations import OrgKind
 from dpm.domain.projects import Priority, ProjectStatus
@@ -21,6 +22,7 @@ LONG_TEXT = 80
 
 MEMBER_ENTITY = ProjectMember.AUDIT_ENTITY
 TRAITS_ENTITY = ProjectTraits.AUDIT_ENTITY
+HANDLING_ENTITY = ThreadHandling.AUDIT_ENTITY
 ENTITY_LABELS = {
     "project": "프로젝트",
     "organization": "조직",
@@ -28,6 +30,7 @@ ENTITY_LABELS = {
     MEMBER_ENTITY: "프로젝트 멤버",
     TRAITS_ENTITY: "프로젝트 특성",
     "profile": "내 프로필",
+    HANDLING_ENTITY: "메일 처리",
 }
 ENTITY_URLS = {
     "project": "/projects/{id}",
@@ -36,6 +39,7 @@ ENTITY_URLS = {
     MEMBER_ENTITY: "/projects/{id}",
     TRAITS_ENTITY: "/projects/{id}",
     "profile": "/profile",
+    HANDLING_ENTITY: "/mails/threads/{id}",
 }
 
 FIELD_LABELS: dict[str, dict[str, str]] = {
@@ -61,6 +65,7 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "archived_at": "보관",
     },
     "profile": {"name": "이름", "emails": "내 메일 주소", "signature": "서명"},
+    HANDLING_ENTITY: {"status": "상태", "method": "완료 방법", "note": "메모"},
     "contact": {
         "name": "이름",
         "emails": "이메일",
@@ -72,10 +77,21 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
     },
 }
 
-_ENUMS: dict[str, type[ProjectStatus] | type[Priority] | type[OrgKind]] = {
+type _LabelEnum = (
+    type[ProjectStatus]
+    | type[Priority]
+    | type[OrgKind]
+    | type[HandlingStatus]
+    | type[ResolutionMethod]
+)
+_ENUMS: dict[str, _LabelEnum] = {
     "status": ProjectStatus,
     "priority": Priority,
     "kind": OrgKind,
+}
+# 엔티티마다 같은 필드 이름이 다른 뜻일 때 (예: 메일 처리의 status)
+_ENTITY_ENUMS: dict[str, dict[str, _LabelEnum]] = {
+    HANDLING_ENTITY: {"status": HandlingStatus, "method": ResolutionMethod},
 }
 
 
@@ -125,8 +141,8 @@ def changes(entry: AuditEntry, names: Mapping[str, str] | None = None) -> list[C
         result.append(
             Change(
                 field=labels.get(name, name),
-                old=_value(name, old, names),
-                new=_value(name, new, names),
+                old=_value(name, old, names, entry.entity),
+                new=_value(name, new, names, entry.entity),
             )
         )
     return result
@@ -163,12 +179,12 @@ def entity_url(entity: str, entity_id: str) -> str | None:
     return None if pattern is None else pattern.format(id=entity_id)
 
 
-def _value(name: str, value: Any, org_names: Mapping[str, str]) -> str:
+def _value(name: str, value: Any, org_names: Mapping[str, str], entity: str = "") -> str:
     if value is None or value == "" or value == []:
         return EMPTY
     if name == "org_id":
         return org_names.get(str(value), "(삭제된 조직)")
-    enum = _ENUMS.get(name)
+    enum = _ENTITY_ENUMS.get(entity, _ENUMS).get(name)
     if enum is not None:
         try:
             return enum(value).label

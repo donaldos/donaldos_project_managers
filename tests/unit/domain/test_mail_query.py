@@ -20,8 +20,11 @@ NOW = datetime(2026, 12, 4, tzinfo=UTC)
         ({"days": "30", "page": "3"}, MailFilter(days=30, page=3)),
         ({"days": "8", "page": "0"}, MailFilter()),  # 목록에 없는 기간·0쪽
         ({"days": "-7", "page": "x"}, MailFilter()),
-        ({"awaiting": "1"}, MailFilter(awaiting=True)),
+        ({"awaiting": "1"}, MailFilter(status="waiting")),  # 예전 주소
         ({"awaiting": "no"}, MailFilter()),
+        ({"status": "done"}, MailFilter(status="done")),
+        ({"status": "finished"}, MailFilter()),  # 모르는 상태
+        ({"status": "reviewing", "awaiting": "1"}, MailFilter(status="reviewing")),
         ({"query": "  견적  ", "sender": " kim "}, MailFilter(query="견적", sender="kim")),
     ],
 )

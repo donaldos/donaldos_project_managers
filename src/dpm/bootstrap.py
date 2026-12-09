@@ -62,6 +62,7 @@ from dpm.services.doctor import (
 )
 from dpm.services.jobs import JobRecorder
 from dpm.services.mail_classify import MailClassifyService
+from dpm.services.mail_handling import MailHandlingService
 from dpm.services.mail_ingest import AccountSource, MailIngestService
 from dpm.services.mail_query import MailQueryService
 from dpm.services.maintenance import MaintenanceService
@@ -260,6 +261,9 @@ class Container:
 
     def mail_query(self) -> MailQueryService:
         return MailQueryService(self.uow_factory(), self.clock(), self.mail_sources())
+
+    def mail_handling(self) -> MailHandlingService:
+        return MailHandlingService(self.uow_factory(), self.clock())
 
     def mail_sources(self) -> list[MailSource]:
         """설정의 메일 계정 중 수집할 수 있는 것 — eml_dir (ADR 0009)·imap (ADR 0011)."""

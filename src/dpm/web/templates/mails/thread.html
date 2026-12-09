@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "mails/_class.html" import class_badge, assign_form %}
+{% from "mails/_class.html" import class_badge, assign_form, status_badge %}
+{% from "_macros.html" import change_list %}
 
 {% block title %}{{ t.subject or "메일" }}{% endblock %}
 
@@ -12,10 +13,55 @@
   <p class="muted"><a href="/mails">메일</a></p>
   <h1>{{ t.subject or "(제목 없음)" }}</h1>
   <p class="muted">{{ t.mails | length }}통 · {{ t.thread.first_at | local_dt }} ~ {{ t.thread.last_at | local_dt }}
-    {% if t.awaiting_reply %} · <span class="badge badge-wait">응답 대기</span>{% endif %}</p>
+    {% if t.status %} · {{ status_badge(t) }}{% endif %}</p>
   <p>분류: {{ class_badge(t.classification, names) }}
     {% if t.classification %}<span class="muted small">{{ t.classification.category.label }} · {{ t.classification.verdict.label }}</span>{% endif %}</p>
   {{ assign_form(t.thread.id, projects, names, current=t.classification) }}
+</section>
+
+{% set h = t.handling %}
+<section class="handling" aria-labelledby="handling-title">
+  <h2 id="handling-title">처리</h2>
+  {% if t.reopened %}
+  <p class="alert alert-error">완료로 기록한 뒤 새 메일을 받아 다시 응답 대기입니다. 확인하고 다시 기록하세요.</p>
+  {% endif %}
+  {% if h %}
+  <p class="muted small">마지막 기록 {{ h.updated_at | local_dt }} · {{ h.status.label }}{% if h.method %} · {{ h.method.label }}{% endif %}</p>
+  {% if h.note %}<p class="handling-note">{{ h.note }}</p>{% endif %}
+  {% else %}
+  <p class="muted small">아직 기록이 없습니다.{% if t.status %} 자동 판정: 마지막 메일이 받은 메일이라 응답 대기.{% endif %}</p>
+  {% endif %}
+  <form class="form handling-form" hx-post="/mails/threads/{{ t.thread.id }}/handling">
+    <fieldset class="choices">
+      <legend>상태</legend>
+      {% for s in statuses %}
+      <label class="check"><input type="radio" name="status" value="{{ s.value }}" required
+        {% if t.status == s %}checked{% endif %}> {{ s.label }}</label>
+      {% endfor %}
+    </fieldset>
+    <fieldset class="choices">
+      <legend>완료 방법 <span class="muted small">(완료일 때만)</span></legend>
+      {% for m in methods %}
+      <label class="check"><input type="radio" name="method" value="{{ m.value }}"
+        {% if h and h.method == m %}checked{% endif %}> {{ m.label }}</label>
+      {% endfor %}
+    </fieldset>
+    <div class="field">
+      <label for="handling-note">메모 <span class="muted small">(어떻게 처리했는지 · 기타면 꼭)</span></label>
+      <textarea id="handling-note" name="note" rows="3" maxlength="{{ note_max }}">{{ h.note if h else "" }}</textarea>
+    </div>
+    <div><button type="submit" class="btn btn-primary">기록</button></div>
+  </form>
+  {% if handling_history %}
+  <details class="why">
+    <summary>처리 이력 ({{ handling_history | length }})</summary>
+    <ol class="plain handling-history">
+      {% for e in handling_history %}
+      <li><span class="muted small">{{ e.at | local_dt }}</span> {{ change_list(e, {}) }}</li>
+      {% endfor %}
+    </ol>
+  </details>
+  {% endif %}
 </section>
 
 {% for m in t.mails %}

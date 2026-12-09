@@ -1,7 +1,8 @@
 """메일 목록 조회 조건과 결과 (2-8).
 
 - 목록은 스레드 단위. 최근 메일이 온 스레드부터.
-- '응답 대기': 스레드의 마지막 메일이 받은 메일(내가 아직 답하지 않음).
+- 처리 상태(ADR 0013): 사람의 기록이 우선, 없으면 마지막 메일이 받은 메일일 때 '응답 대기'.
+  완료로 기록한 뒤 새 메일을 받으면 다시 '응답 대기'.
 - 프로젝트별·미분류 필터는 규칙 분류(2-4, ADR 0010) 결과를 쓴다. 미분류 = 업무인데 프로젝트 없음.
 """
 
@@ -12,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from dpm.domain.classification import MailClassification, ThreadClassification
+from dpm.domain.mail_handling import HandlingStatus, ThreadHandling, effective_status, reopened
 from dpm.domain.mail_store import Mail, MailDirection, MailThread
 
 PAGE_SIZE = 50
@@ -19,6 +21,7 @@ QUERY_MAX = 100
 ID_MAX = 36
 PERIODS: dict[int, str] = {7: "1주", 30: "1개월", 90: "3개월", 365: "1년"}  # 0 = 전체
 _TRUE = ("1", "true", "on")
+_STATUSES = frozenset(s.value for s in HandlingStatus)
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +29,7 @@ class MailFilter:
     query: str = ""  # 제목·보낸 사람·받는 사람(주소·이름)에 들어 있는 글자
     sender: str = ""  # 보낸 사람 주소·이름에 들어 있는 글자
     days: int = 0  # 마지막 메일이 최근 며칠 안 (0 = 전체)
-    awaiting: bool = False  # 응답 대기만
+    status: str = ""  # 이 처리 상태만 (HandlingStatus 값, "" = 전체)
     project: str = ""  # 이 프로젝트로 분류된 스레드만 (프로젝트 id)
     unclassified: bool = False  # 미분류(업무인데 프로젝트 없음)만
     page: int = 1
@@ -39,6 +42,7 @@ class MailFilter:
         sender: str = "",
         days: str = "",
         awaiting: str = "",
+        status: str = "",
         project: str = "",
         unclassified: str = "",
         page: str = "",
@@ -47,11 +51,14 @@ class MailFilter:
         period = int(days) if days.isdigit() and int(days) in PERIODS else 0
         number = int(page) if page.isdigit() and int(page) > 0 else 1
         only_unclassified = unclassified in _TRUE
+        state = status if status in _STATUSES else ""
+        if not state and awaiting in _TRUE:  # 예전 주소(?awaiting=1)
+            state = HandlingStatus.WAITING.value
         return cls(
             query=query.strip()[:QUERY_MAX],
             sender=sender.strip()[:QUERY_MAX],
             days=period,
-            awaiting=awaiting in _TRUE,
+            status=state,
             project="" if only_unclassified else project.strip()[:ID_MAX],
             unclassified=only_unclassified,
             page=number,
@@ -67,7 +74,7 @@ class MailFilter:
             self.query
             or self.sender
             or self.days
-            or self.awaiting
+            or self.status
             or self.project
             or self.unclassified
         )
@@ -81,6 +88,7 @@ class ThreadSummary:
     mails: tuple[Mail, ...]
     classification: ThreadClassification | None = None
     mail_classes: Mapping[str, MailClassification] = field(default_factory=dict)
+    handling: ThreadHandling | None = None
 
     @property
     def last(self) -> Mail:
@@ -99,8 +107,18 @@ class ThreadSummary:
         return self.last.subject or self.mails[0].subject
 
     @property
+    def status(self) -> HandlingStatus | None:
+        """지금 처리 상태 (기록 우선, 완료 뒤 새 메일이면 응답 대기)."""
+        return effective_status(self.handling, self.mails)
+
+    @property
+    def reopened(self) -> bool:
+        """완료로 기록한 뒤 새 메일을 받았는지."""
+        return reopened(self.handling, self.mails)
+
+    @property
     def awaiting_reply(self) -> bool:
-        return self.last.direction is MailDirection.IN
+        return self.status is HandlingStatus.WAITING
 
     @property
     def has_attachments(self) -> bool:

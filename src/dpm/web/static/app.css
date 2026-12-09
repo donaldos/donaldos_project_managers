@@ -188,7 +188,9 @@ details summary { cursor: pointer; color: var(--muted); margin: .5rem 0; }
 .check { display: inline-flex; align-items: center; gap: .3rem; }
 .mail-table td:first-child { max-width: 36rem; }
 .muted-cell { color: var(--muted); font-size: .9rem; }
-.badge-wait { background: var(--accent-soft); color: var(--accent); margin-right: .3rem; }
+.badge-wait, .badge-waiting { background: var(--accent-soft); color: var(--accent); margin-right: .3rem; }
+.badge-reviewing { border: 1px solid var(--accent); color: var(--accent); margin-right: .3rem; }
+.badge-done { color: var(--muted); margin-right: .3rem; }
 .badge-out { background: var(--accent-soft); color: var(--accent); }
 .badge-in { color: var(--muted); }
 .clip { margin-left: .3rem; }
@@ -221,3 +223,11 @@ details summary { cursor: pointer; color: var(--muted); margin: .5rem 0; }
 /* HTMX 요청 중 표시 (htmx 기본 인디케이터 스타일 대신 — CSP) */
 .htmx-indicator { opacity: 0; transition: opacity 200ms ease-in; }
 .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
+
+/* 메일 처리 기록 (ADR 0013) */
+.handling { margin: 1rem 0 1.5rem; }
+.handling h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
+.handling-note { white-space: pre-wrap; margin: .3rem 0 .6rem; }
+.handling-form .choices { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+.handling-form .choices legend { font-weight: 600; font-size: .9rem; padding: 0; margin-bottom: .3rem; }
+.handling-history li { margin: .3rem 0; }

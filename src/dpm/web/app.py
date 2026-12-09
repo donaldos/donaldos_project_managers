@@ -24,6 +24,7 @@ from dpm.services.audit import AuditService
 from dpm.services.calendar import CalendarService
 from dpm.services.contacts import ContactService
 from dpm.services.mail_classify import MailClassifyService
+from dpm.services.mail_handling import MailHandlingService
 from dpm.services.mail_query import MailQueryService
 from dpm.services.members import ProjectMemberService
 from dpm.services.organizations import OrganizationService
@@ -77,6 +78,8 @@ class WebServices(Protocol):
     def mail_query(self) -> MailQueryService: ...
 
     def mail_classify(self) -> MailClassifyService: ...
+
+    def mail_handling(self) -> MailHandlingService: ...
 
     def calendar(self) -> CalendarService: ...
 

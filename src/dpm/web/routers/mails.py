@@ -1,5 +1,5 @@
 """메일 화면 (2-8) — 스레드 목록·검색·필터(프로젝트·미분류 포함), 스레드 상세와 분류 근거,
-본문 보기, 원문 내려받기, 지금 다시 분류(2-4). 메일함은 읽기만 한다."""
+본문 보기, 원문 내려받기, 지금 다시 분류(2-4), 처리 기록(ADR 0013). 메일함은 읽기만 한다."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, Response
 
 from dpm.core.errors import DpmError, MailSourceError
 from dpm.domain.errors import DomainError
+from dpm.domain.mail_handling import NOTE_MAX, HandlingStatus, ResolutionMethod
 from dpm.domain.mail_query import PERIODS, MailFilter
 from dpm.web.deps import FormData, flash, hx_redirect, render, services
 
@@ -24,6 +25,7 @@ def mail_list(
     sender: str = "",
     days: str = "",
     awaiting: str = "",
+    status: str = "",
     project: str = "",
     unclassified: str = "",
     page: str = "",
@@ -33,6 +35,7 @@ def mail_list(
         sender=sender,
         days=days,
         awaiting=awaiting,
+        status=status,
         project=project,
         unclassified=unclassified,
         page=page,
@@ -47,6 +50,7 @@ def mail_list(
             "result": result,
             "flt": flt,
             "periods": PERIODS,
+            "statuses": list(HandlingStatus),
             "projects": svc.active_projects(),
             "names": svc.project_names(),
             "unclassified_count": svc.unclassified_count(),
@@ -97,8 +101,30 @@ def thread_detail(request: Request, thread_id: str) -> HTMLResponse:
             "t": summary,
             "names": svc.project_names(),
             "projects": svc.active_projects(),
+            "statuses": list(HandlingStatus),
+            "methods": list(ResolutionMethod),
+            "note_max": NOTE_MAX,
+            "handling_history": services(request).mail_handling().history(thread_id),
         },
     )
+
+
+# ---------------------------------------------------------------- 처리 기록 (ADR 0013)
+
+
+@router.post("/threads/{thread_id}/handling", response_class=HTMLResponse)
+def record_handling(request: Request, thread_id: str, form: FormData) -> Response:
+    """응답 대기·검토 중·완료(+ 완료 방법·메모)를 기록한다."""
+    try:
+        services(request).mail_handling().record(
+            thread_id,
+            status=form.get("status", ""),
+            method=form.get("method", ""),
+            note=form.get("note", ""),
+        )
+    except (DomainError, DpmError) as exc:
+        return flash(request, str(exc))
+    return hx_redirect(f"/mails/threads/{thread_id}")
 
 
 # ---------------------------------------------------------------- 수동 지정 (2-7)
@@ -167,7 +193,7 @@ def _page_url(flt: MailFilter, page: int) -> str:
         "q": flt.query,
         "sender": flt.sender,
         "days": str(flt.days) if flt.days else "",
-        "awaiting": "1" if flt.awaiting else "",
+        "status": flt.status,
         "project": flt.project,
         "unclassified": "1" if flt.unclassified else "",
         "page": str(page) if page > 1 else "",

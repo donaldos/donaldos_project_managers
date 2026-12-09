@@ -81,6 +81,7 @@ domain → (아무것도 의존하지 않음)
 | `thread_classifications` ✔ | thread_id(PK, FK CASCADE), category(work/note/ad/other), project_id(FK SET NULL), verdict(manual/rule/thread/ambiguous/none), rules_hash, mail_count, classified_at | 규칙 분류 결과 (ADR 0010) · 지문·메일 수가 바뀌면 다시 분류 |
 | `mail_classifications` ✔ | mail_id(PK, FK CASCADE), category, project_id(FK SET NULL), verdict, score, candidates(JSON: 프로젝트·점수·이유), classified_at | 메일마다 근거 |
 | `thread_assignments` ✔ | thread_id(PK, FK CASCADE), project_id(FK CASCADE, NULL = 업무 아님), assigned_at | 사람의 지정 (2-7) · 규칙보다 항상 우선 · 전부 다시 분류해도 남음 |
+| `thread_handling` ✔ | thread_id(PK, FK CASCADE), status(waiting/reviewing/done), method(mail_reply/portal_reply/call_meeting/no_action/other, 완료일 때만), note, updated_at | 처리 기록 (ADR 0013) · 완료 뒤 새로 받은 메일이 수집되면 다시 응답 대기로 봄 · 이력은 audit_log(`mail_handling`) |
 | `issues` | id, project_id, title, body, severity, status, assignee_id, due, resolved_at | |
 | `issue_events` | issue_id, action, field, old, new, at | 변경 이력 |
 | `issue_mails` | issue_id, mail_id | 근거·타임라인 |

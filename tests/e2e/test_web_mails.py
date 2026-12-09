@@ -102,7 +102,10 @@ def test_스레드_목록과_필터(container: Container, client: TestClient) ->
     assert html.count("응답 대기</span>") == 2  # 첨부 메일·지난 회의록 (STT 는 내가 답함)
     assert "📎" in html
 
-    assert subjects(ok(client, "/mails?awaiting=1")) == ["프로젝트 회의", "지난 회의록"]
+    assert subjects(ok(client, "/mails?awaiting=1")) == [
+        "프로젝트 회의",
+        "지난 회의록",
+    ]  # 예전 주소
     assert subjects(ok(client, "/mails?days=7")) == ["Re: STT 연동 문의", "프로젝트 회의"]
     assert subjects(ok(client, "/mails?sender=이대리")) == ["지난 회의록"]
     assert subjects(ok(client, "/mails?q=kim%40client")) == [
@@ -275,3 +278,85 @@ def test_지정_오류는_알림으로(client: TestClient, classified: tuple[str
 def test_없는_스레드는_404(client: TestClient) -> None:
     assert client.get("/mails/threads/nope").status_code == 404
     assert client.get("/mails/nope/body").status_code == 404
+
+
+# ---------------------------------------------------------------- 처리 기록 (ADR 0013)
+
+
+def thread_id_of(html: str, subject: str) -> str:
+    match = re.search(rf'<a href="/mails/threads/([\w-]+)">{re.escape(subject)}</a>', html)
+    assert match, subject
+    return match.group(1)
+
+
+def test_처리_기록_완료하면_목록에서_빠지고_새_메일이_오면_다시_응답_대기(
+    container: Container, client: TestClient, mail_root: Path
+) -> None:
+    container.mail_ingest().run()
+    tid = thread_id_of(ok(client, "/mails"), "프로젝트 회의")
+    assert subjects(ok(client, "/mails?status=waiting")) == ["프로젝트 회의", "지난 회의록"]
+    token = csrf(client)
+
+    res = client.post(
+        f"/mails/threads/{tid}/handling",
+        data={"status": "done", "method": "portal_reply", "note": "포털로 견적 회신"},
+        headers={"x-csrf-token": token},
+    )
+
+    assert res.headers["HX-Redirect"] == f"/mails/threads/{tid}"
+    detail = ok(client, f"/mails/threads/{tid}")
+    assert "완료 · 포털 회신" in detail and "포털로 견적 회신" in detail
+    assert "처리 이력 (1)" in detail
+    assert subjects(ok(client, "/mails?status=done")) == ["프로젝트 회의"]
+    assert subjects(ok(client, "/mails?status=waiting")) == ["지난 회의록"]
+
+    clock = container.clock()
+    assert isinstance(clock, FixedClock)
+    clock.advance(minutes=30)
+    write_eml(
+        mail_root,
+        "Inbox/again.eml",
+        eml_bytes(
+            message_id="<m2@client.example>",
+            subject="Re: " + b_word("프로젝트 회의"),
+            date="Thu, 03 Dec 2026 18:20:00 +0900",
+            extra=b"In-Reply-To: <m1@client.example>",
+        ),
+        mtime=clock.now() - timedelta(minutes=1),  # 수집은 쓰기가 끝난(30초 지난) 파일만
+    )
+    container.mail_ingest().run()
+
+    waiting = ok(client, "/mails?status=waiting")
+    assert subjects(waiting) == ["Re: 프로젝트 회의", "지난 회의록"]
+    assert "응답 대기 · 새 메일</span>" in waiting
+    detail = ok(client, f"/mails/threads/{tid}")
+    assert "새 메일을 받아 다시 응답 대기입니다" in detail
+    assert "포털로 견적 회신" in detail  # 이전 완료 기록은 남는다
+
+    client.post(
+        f"/mails/threads/{tid}/handling",
+        data={"status": "reviewing", "note": "담당자 확인 중"},
+        headers={"x-csrf-token": token},
+    )
+    assert subjects(ok(client, "/mails?status=reviewing")) == ["Re: 프로젝트 회의"]
+    assert "처리 이력 (2)" in ok(client, f"/mails/threads/{tid}")
+
+
+def test_처리_기록_오류는_알림으로(container: Container, client: TestClient) -> None:
+    container.mail_ingest().run()
+    tid = thread_id_of(ok(client, "/mails"), "프로젝트 회의")
+    token = csrf(client)
+
+    def post(data: dict[str, str], thread: str = tid) -> str:
+        res = client.post(
+            f"/mails/threads/{thread}/handling", data=data, headers={"x-csrf-token": token}
+        )
+        assert res.headers.get("HX-Retarget") == "#flash"
+        return res.text
+
+    assert "어떻게 처리했는지 고르세요" in post({"status": "done"})
+    assert "메모에 처리 내용을 적으세요" in post({"status": "done", "method": "other"})
+    assert "처리 상태를 고르세요" in post({"status": "finished"})
+    assert "스레드를 찾을 수 없습니다" in post({"status": "reviewing"}, thread="nope")
+    assert client.post(f"/mails/threads/{tid}/handling").status_code == 403  # CSRF
+    assert "처리 이력" not in ok(client, f"/mails/threads/{tid}")
