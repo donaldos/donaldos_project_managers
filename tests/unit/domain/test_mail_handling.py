@@ -1,4 +1,4 @@
-"""메일 처리 기록 (ADR 0013) — 입력 검증과 지금 상태 판정."""
+"""메일 처리 기록 (ADR 0013) — 입력 검증, 메일별 상태, 스레드 상태."""
 
 from __future__ import annotations
 
@@ -11,17 +11,19 @@ from dpm.domain.mail import Address, MailFolderRole
 from dpm.domain.mail_handling import (
     NOTE_MAX,
     HandlingStatus,
+    MailHandling,
     ResolutionMethod,
-    ThreadHandling,
-    effective_status,
-    reopened,
+    mail_statuses,
+    thread_status,
 )
 from dpm.domain.mail_store import Mail, MailDirection
 
 NOW = datetime(2026, 12, 9, 9, tzinfo=UTC)
+W, R, D = HandlingStatus.WAITING, HandlingStatus.REVIEWING, HandlingStatus.DONE
 
 
-def mail(n: int, *, out: bool = False, fetched: datetime = NOW) -> Mail:
+def mail(n: int, *, out: bool = False) -> Mail:
+    at = NOW + timedelta(minutes=n)
     return Mail(
         id=f"m{n}",
         account="회사",
@@ -34,24 +36,25 @@ def mail(n: int, *, out: bool = False, fetched: datetime = NOW) -> Mail:
         sender=Address(f"p{n}@x.example", ""),
         to=(),
         cc=(),
-        sent_at=fetched,
+        sent_at=at,
         in_reply_to="",
         references=(),
         size=1,
         attachments=(),
-        fetched_at=fetched,
+        fetched_at=at,
     )
 
 
-def record(status: str, method: str = "", note: str = "", at: datetime = NOW) -> ThreadHandling:
-    return ThreadHandling.record("t", status=status, method=method, note=note, now=at)
+def record(status: str, method: str = "", note: str = "", mail_id: str = "m1") -> MailHandling:
+    return MailHandling.record(mail_id, status=status, method=method, note=note, now=NOW)
 
 
 def test_완료는_처리_방법과_메모를_남긴다() -> None:
     h = record(" done ", "portal_reply", "  포털로 회신  ")
 
-    assert (h.status, h.method, h.note) == (
-        HandlingStatus.DONE,
+    assert (h.id, h.status, h.method, h.note) == (
+        "m1",
+        D,
         ResolutionMethod.PORTAL_REPLY,
         "포털로 회신",
     )
@@ -83,25 +86,33 @@ def test_잘못된_입력(status: str, method: str, note: str, field: str) -> No
     assert field in exc.value.errors
 
 
-def test_기록이_없으면_마지막_메일로_판정() -> None:
-    assert effective_status(None, [mail(1)]) is HandlingStatus.WAITING
-    assert effective_status(None, [mail(1), mail(2, out=True)]) is None
-    assert effective_status(None, []) is None
+def test_기록이_없으면_뒤에_내가_답했는지로_판정() -> None:
+    mails = [mail(1), mail(2), mail(3, out=True), mail(4)]
+
+    assert mail_statuses(mails, {}) == {"m1": None, "m2": None, "m3": None, "m4": W}
 
 
-def test_기록이_자동_판정보다_우선() -> None:
-    mails = [mail(1)]
+def test_기록이_우선이고_메일마다_따로() -> None:
+    mails = [mail(1), mail(2), mail(3, out=True), mail(4), mail(5)]
+    handling = {
+        "m1": record("reviewing", mail_id="m1"),  # 답했어도 기록이 이긴다
+        "m4": record("done", "portal_reply", mail_id="m4"),
+    }
 
-    assert effective_status(record("reviewing"), mails) is HandlingStatus.REVIEWING
-    assert effective_status(record("done", "no_action"), mails) is HandlingStatus.DONE
+    assert mail_statuses(mails, handling) == {"m1": R, "m2": None, "m3": None, "m4": D, "m5": W}
 
 
-def test_완료_뒤_새로_받은_메일이면_다시_응답_대기() -> None:
-    done = record("done", "mail_reply", at=NOW)
-    later = NOW + timedelta(minutes=5)
-
-    assert not reopened(done, [mail(1)])
-    assert not reopened(done, [mail(1), mail(2, out=True, fetched=later)])  # 내 답장은 아님
-    assert reopened(done, [mail(1), mail(2, fetched=later)])
-    assert effective_status(done, [mail(1), mail(2, fetched=later)]) is HandlingStatus.WAITING
-    assert not reopened(record("reviewing", at=NOW), [mail(2, fetched=later)])  # 완료만
+@pytest.mark.parametrize(
+    ("statuses", "expected"),
+    [
+        ({"a": D, "b": R, "c": W}, W),  # 하나라도 대기면 대기
+        ({"a": D, "b": R, "c": None}, R),
+        ({"a": D, "b": None}, D),
+        ({"a": None, "b": None}, None),
+        ({}, None),
+    ],
+)
+def test_스레드_상태는_메일_상태를_모은다(
+    statuses: dict[str, HandlingStatus | None], expected: HandlingStatus | None
+) -> None:
+    assert thread_status(statuses) is expected

@@ -56,7 +56,7 @@ class MailQueryService:
             mails = uow.mails.in_thread(thread_id)
             classification = uow.classifications.of_thread(thread_id)
             mail_classes = uow.classifications.of_mails(thread_id)
-            handling = uow.handling.get(thread_id)
+            handling = uow.handling.of_threads([thread_id])
         if not mails:
             raise NotFoundError("메일 스레드를 찾을 수 없습니다")
         return ThreadSummary(thread, tuple(mails), classification, mail_classes, handling)

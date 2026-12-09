@@ -1,16 +1,17 @@
-"""메일 스레드 처리 기록 (ADR 0013) — 사람이 남기는 '어떻게 처리했나'.
+"""메일 처리 기록 (ADR 0013) — 받은 메일 한 통마다 '어떻게 처리했나'를 남긴다.
 
 - 상태: 응답 대기 → 검토 중 → 완료. 완료면 처리 방법(메일 회신·포털 회신·전화/회의·
   조치 불필요·기타)을 고르고 메모를 남긴다. 기타는 메모가 있어야 한다.
-- 기록이 없으면 자동 판정: 마지막 메일이 받은 메일이면 '응답 대기', 아니면 상태 없음.
-- 사람의 기록이 자동 판정보다 우선한다. 단, 완료로 기록한 뒤 **새로 받은 메일**이 들어오면
-  (수집 시각이 기록 시각보다 나중) 다시 '응답 대기'로 본다. 기록은 지우지 않으므로
-  이전 완료 내용은 남는다.
+- 처리 대상은 **받은 메일**만. 보낸 메일은 상태가 없다.
+- 기록이 없는 받은 메일: 그 뒤에 내가 메일로 답했으면 상태 없음(답함), 아니면 '응답 대기'.
+  새 메일이 오면 기록이 없는 메일이 하나 늘어나므로 저절로 '응답 대기'가 된다.
+- 스레드 상태 = 메일들의 상태를 모은 것: 응답 대기가 하나라도 있으면 응답 대기,
+  아니면 검토 중이 있으면 검토 중, 아니면 완료가 있으면 완료, 모두 없으면 상태 없음.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -38,6 +39,8 @@ _STATUS_LABELS = {
     HandlingStatus.REVIEWING: "검토 중",
     HandlingStatus.DONE: "완료",
 }
+# 스레드 상태를 정할 때 앞에 있는 것이 이긴다
+_PRIORITY = (HandlingStatus.WAITING, HandlingStatus.REVIEWING, HandlingStatus.DONE)
 
 
 class ResolutionMethod(StrEnum):
@@ -62,12 +65,12 @@ _METHOD_LABELS = {
 
 
 @dataclass(frozen=True, slots=True)
-class ThreadHandling:
-    """스레드 하나의 처리 기록 (가장 최근 것). 이력은 audit_log 에 남는다."""
+class MailHandling:
+    """받은 메일 한 통의 처리 기록 (가장 최근 것). 이력은 audit_log 에 남는다."""
 
     AUDIT_ENTITY: ClassVar[str] = "mail_handling"
 
-    thread_id: str
+    mail_id: str
     status: HandlingStatus
     method: ResolutionMethod | None
     note: str
@@ -75,7 +78,7 @@ class ThreadHandling:
 
     @property
     def id(self) -> str:
-        return self.thread_id
+        return self.mail_id
 
     def audit_fields(self) -> dict[str, JsonValue]:
         return {
@@ -86,14 +89,14 @@ class ThreadHandling:
 
     @classmethod
     def record(
-        cls, thread_id: str, *, status: str, method: str = "", note: str = "", now: datetime
-    ) -> ThreadHandling:
+        cls, mail_id: str, *, status: str, method: str = "", note: str = "", now: datetime
+    ) -> MailHandling:
         """화면 입력 → 기록. 완료가 아니면 처리 방법은 버린다 (메모는 남긴다)."""
-        errors: dict[str, str] = {}
         try:
             state = HandlingStatus(status.strip())
         except ValueError:
             raise InvalidInputError({"status": "처리 상태를 고르세요"}) from None
+        errors: dict[str, str] = {}
         text = note.strip()
         if len(text) > NOTE_MAX:
             errors["note"] = f"메모는 {NOTE_MAX}자까지 쓸 수 있습니다"
@@ -107,30 +110,28 @@ class ThreadHandling:
                 errors["note"] = "기타를 골랐으면 메모에 처리 내용을 적으세요"
         if errors:
             raise InvalidInputError(errors)
-        return cls(thread_id, state, how, text, now)
+        return cls(mail_id, state, how, text, now)
 
 
-def last_received_at(mails: Sequence[Mail]) -> datetime | None:
-    """받은 메일 중 가장 늦게 수집된 시각."""
-    return max((m.fetched_at for m in mails if m.direction is MailDirection.IN), default=None)
+def mail_statuses(
+    mails: Sequence[Mail], handling: Mapping[str, MailHandling]
+) -> dict[str, HandlingStatus | None]:
+    """{mail_id: 지금 상태}. mails 는 한 스레드의 메일, 오래된 것부터."""
+    result: dict[str, HandlingStatus | None] = {}
+    replied = False  # 이 메일 뒤에 내가 보낸 메일이 있는지 (뒤에서부터 본다)
+    for m in reversed(mails):
+        if m.direction is MailDirection.OUT:
+            replied = True
+            result[m.id] = None
+            continue
+        record = handling.get(m.id)
+        if record is not None:
+            result[m.id] = record.status
+        else:
+            result[m.id] = None if replied else HandlingStatus.WAITING
+    return result
 
 
-def reopened(handling: ThreadHandling | None, mails: Sequence[Mail]) -> bool:
-    """완료로 기록한 뒤 새 메일을 받았는지."""
-    if handling is None or handling.status is not HandlingStatus.DONE:
-        return False
-    last_in = last_received_at(mails)
-    return last_in is not None and last_in > handling.updated_at
-
-
-def effective_status(
-    handling: ThreadHandling | None, mails: Sequence[Mail]
-) -> HandlingStatus | None:
-    """지금 보여 줄 처리 상태. mails 는 오래된 것부터."""
-    if reopened(handling, mails):
-        return HandlingStatus.WAITING
-    if handling is not None:
-        return handling.status
-    if mails and mails[-1].direction is MailDirection.IN:
-        return HandlingStatus.WAITING
-    return None
+def thread_status(statuses: Mapping[str, HandlingStatus | None]) -> HandlingStatus | None:
+    present = set(statuses.values())
+    return next((s for s in _PRIORITY if s in present), None)

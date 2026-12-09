@@ -287,10 +287,10 @@ class ThreadAssignmentRow(Base):
     assigned_at: Mapped[datetime] = mapped_column(UTCDateTime())
 
 
-class ThreadHandlingRow(Base):
-    """메일 스레드 처리 기록 (ADR 0013) — 상태·처리 방법·메모. 이력은 audit_log."""
+class MailHandlingRow(Base):
+    """받은 메일 한 통의 처리 기록 (ADR 0013) — 상태·처리 방법·메모. 이력은 audit_log."""
 
-    __tablename__ = "thread_handling"
+    __tablename__ = "mail_handling"
     __table_args__ = (
         CheckConstraint(_one_of("status", [s.value for s in HandlingStatus]), name="status"),
         CheckConstraint(
@@ -299,8 +299,8 @@ class ThreadHandlingRow(Base):
         ),
     )
 
-    thread_id: Mapped[str] = mapped_column(
-        ForeignKey("mail_threads.id", ondelete="CASCADE"), primary_key=True
+    mail_id: Mapped[str] = mapped_column(
+        ForeignKey("mails.id", ondelete="CASCADE"), primary_key=True
     )
     status: Mapped[str] = mapped_column(String(10), index=True)
     method: Mapped[str | None] = mapped_column(String(20))

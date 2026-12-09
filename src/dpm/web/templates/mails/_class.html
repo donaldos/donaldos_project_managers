@@ -41,10 +41,10 @@
 </div>
 {%- endmacro %}
 
-{# 처리 상태 배지 (ADR 0013). t = ThreadSummary — 기록 우선, 완료 뒤 새 메일이면 응답 대기 #}
+{# 스레드 처리 상태 배지 (ADR 0013). t = ThreadSummary — 받은 메일들의 상태를 모은 것 #}
 {% macro status_badge(t) -%}
 {% set s = t.status %}
 {% if s is not none -%}
-<span class="badge badge-{{ s.value }}"{% if t.reopened %} title="완료로 기록한 뒤 새 메일을 받았습니다"{% elif t.handling and t.handling.method %} title="{{ t.handling.method.label }}"{% endif %}>{{ s.label }}{% if t.reopened %} · 새 메일{% endif %}</span>
+<span class="badge badge-{{ s.value }}">{{ s.label }}{% if s.value == "waiting" and t.waiting_count > 1 %} {{ t.waiting_count }}{% endif %}</span>
 {%- endif %}
 {%- endmacro %}

@@ -1,8 +1,8 @@
 """메일 목록 조회 조건과 결과 (2-8).
 
 - 목록은 스레드 단위. 최근 메일이 온 스레드부터.
-- 처리 상태(ADR 0013): 사람의 기록이 우선, 없으면 마지막 메일이 받은 메일일 때 '응답 대기'.
-  완료로 기록한 뒤 새 메일을 받으면 다시 '응답 대기'.
+- 처리 상태(ADR 0013): 받은 메일마다 기록, 기록이 없으면 그 뒤에 내가 답하지 않았을 때 '응답 대기'.
+  스레드 상태는 메일 상태를 모은 것 (domain/mail_handling.py).
 - 프로젝트별·미분류 필터는 규칙 분류(2-4, ADR 0010) 결과를 쓴다. 미분류 = 업무인데 프로젝트 없음.
 """
 
@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from dpm.domain.classification import MailClassification, ThreadClassification
-from dpm.domain.mail_handling import HandlingStatus, ThreadHandling, effective_status, reopened
+from dpm.domain.mail_handling import HandlingStatus, MailHandling, mail_statuses, thread_status
 from dpm.domain.mail_store import Mail, MailDirection, MailThread
 
 PAGE_SIZE = 50
@@ -88,7 +88,7 @@ class ThreadSummary:
     mails: tuple[Mail, ...]
     classification: ThreadClassification | None = None
     mail_classes: Mapping[str, MailClassification] = field(default_factory=dict)
-    handling: ThreadHandling | None = None
+    handling: Mapping[str, MailHandling] = field(default_factory=dict)  # {mail_id: 기록}
 
     @property
     def last(self) -> Mail:
@@ -107,14 +107,18 @@ class ThreadSummary:
         return self.last.subject or self.mails[0].subject
 
     @property
-    def status(self) -> HandlingStatus | None:
-        """지금 처리 상태 (기록 우선, 완료 뒤 새 메일이면 응답 대기)."""
-        return effective_status(self.handling, self.mails)
+    def statuses(self) -> dict[str, HandlingStatus | None]:
+        """{mail_id: 지금 처리 상태} — 보낸 메일·답한 메일은 None."""
+        return mail_statuses(self.mails, self.handling)
 
     @property
-    def reopened(self) -> bool:
-        """완료로 기록한 뒤 새 메일을 받았는지."""
-        return reopened(self.handling, self.mails)
+    def status(self) -> HandlingStatus | None:
+        """스레드 처리 상태 (메일 상태를 모은 것)."""
+        return thread_status(self.statuses)
+
+    @property
+    def waiting_count(self) -> int:
+        return sum(1 for s in self.statuses.values() if s is HandlingStatus.WAITING)
 
     @property
     def awaiting_reply(self) -> bool:

@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import Any
 
 from dpm.domain.audit import AuditAction, AuditEntry
-from dpm.domain.mail_handling import HandlingStatus, ResolutionMethod, ThreadHandling
+from dpm.domain.mail_handling import HandlingStatus, MailHandling, ResolutionMethod
 from dpm.domain.members import ProjectMember, ProjectRole
 from dpm.domain.organizations import OrgKind
 from dpm.domain.projects import Priority, ProjectStatus
@@ -22,7 +22,7 @@ LONG_TEXT = 80
 
 MEMBER_ENTITY = ProjectMember.AUDIT_ENTITY
 TRAITS_ENTITY = ProjectTraits.AUDIT_ENTITY
-HANDLING_ENTITY = ThreadHandling.AUDIT_ENTITY
+HANDLING_ENTITY = MailHandling.AUDIT_ENTITY
 ENTITY_LABELS = {
     "project": "프로젝트",
     "organization": "조직",
@@ -39,7 +39,7 @@ ENTITY_URLS = {
     MEMBER_ENTITY: "/projects/{id}",
     TRAITS_ENTITY: "/projects/{id}",
     "profile": "/profile",
-    HANDLING_ENTITY: "/mails/threads/{id}",
+    HANDLING_ENTITY: "/mails/{id}/thread",
 }
 
 FIELD_LABELS: dict[str, dict[str, str]] = {

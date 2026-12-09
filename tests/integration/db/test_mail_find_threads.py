@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from dpm.adapters.db.uow import SqlAlchemyUnitOfWorkFactory
 from dpm.domain.mail import Address, MailFolderRole
-from dpm.domain.mail_handling import ThreadHandling
+from dpm.domain.mail_handling import HandlingStatus, MailHandling
 from dpm.domain.mail_query import PAGE_SIZE, MailFilter
 from dpm.domain.mail_store import Mail, MailDirection, MailThread
 
@@ -95,46 +95,50 @@ def test_응답_대기는_마지막_메일이_받은_메일(uow_factory: SqlAlch
     assert find(uow_factory, MailFilter(status="waiting"))[0] == ["t2"]
 
 
-def record(
-    uow_factory: SqlAlchemyUnitOfWorkFactory, thread: str, status: str, at: datetime
-) -> None:
+def record(uow_factory: SqlAlchemyUnitOfWorkFactory, mail_id: str, status: str) -> None:
     method = "portal_reply" if status == "done" else ""
     with uow_factory() as uow:
-        uow.handling.save(ThreadHandling.record(thread, status=status, method=method, now=at))
+        uow.handling.save(MailHandling.record(mail_id, status=status, method=method, now=T0))
         uow.commit()
 
 
-def test_처리_상태는_기록이_우선이고_완료_뒤_새_메일이면_응답_대기(
+def test_처리_상태는_받은_메일마다_기록하고_스레드는_모아서_본다(
     uow_factory: SqlAlchemyUnitOfWorkFactory,
 ) -> None:
+    h = timedelta(hours=1)
     seed(
         uow_factory,
-        mail("a", "t1", T0),  # 기록 없음 · 받은 메일 → 응답 대기
-        mail("b", "t2", T0),  # 검토 중으로 기록
-        mail("c", "t3", T0),  # 포털로 답하고 완료
-        mail("d", "t4", T0),  # 완료 뒤 새 메일
-        mail("e", "t5", T0, out=True),  # 기록 없음 · 내가 마지막 → 상태 없음
+        mail("a", "t1", T0),  # 기록 없음 · 답 안 함 → 응답 대기
+        mail("b1", "t2", T0),  # 검토 중
+        mail("c1", "t3", T0),  # 포털로 답하고 완료
+        mail("d1", "t4", T0),  # 완료했지만
+        mail("d2", "t4", T0 + h),  # 새 메일이 와서 → 응답 대기
+        mail("e1", "t5", T0),
+        mail("e2", "t5", T0 + h, out=True),  # 메일로 답함 → 상태 없음
+        mail("f1", "t6", T0),  # 검토 중 + 완료 → 검토 중
+        mail("f2", "t6", T0 + h),
     )
-    record(uow_factory, "t2", "reviewing", T0 + timedelta(hours=1))
-    record(uow_factory, "t3", "done", T0 + timedelta(hours=1))
-    record(uow_factory, "t4", "done", T0 + timedelta(hours=1))
-    seed_more(uow_factory, mail("d2", "t4", T0 + timedelta(hours=2)))
+    record(uow_factory, "m-b1", "reviewing")
+    record(uow_factory, "m-c1", "done")
+    record(uow_factory, "m-d1", "done")
+    record(uow_factory, "m-f1", "reviewing")
+    record(uow_factory, "m-f2", "done")
 
     assert sorted(find(uow_factory, MailFilter(status="waiting"))[0]) == ["t1", "t4"]
-    assert find(uow_factory, MailFilter(status="reviewing"))[0] == ["t2"]
+    assert sorted(find(uow_factory, MailFilter(status="reviewing"))[0]) == ["t2", "t6"]
     assert find(uow_factory, MailFilter(status="done"))[0] == ["t3"]
     with uow_factory() as uow:
         items, _ = uow.mails.find_threads(MailFilter(), since=None, limit=50)
     by_id = {s.thread.id: s for s in items}
-    assert by_id["t4"].reopened and by_id["t4"].handling is not None
-    assert by_id["t5"].status is None
-
-
-def seed_more(uow_factory: SqlAlchemyUnitOfWorkFactory, m: Mail) -> None:
-    with uow_factory() as uow:
-        uow.mails.update_thread(uow.mails.get_thread(m.thread_id).with_mail(m.at))
-        uow.mails.add(m)
-        uow.commit()
+    assert {tid: s.status for tid, s in by_id.items()} == {
+        "t1": HandlingStatus.WAITING,
+        "t2": HandlingStatus.REVIEWING,
+        "t3": HandlingStatus.DONE,
+        "t4": HandlingStatus.WAITING,
+        "t5": None,
+        "t6": HandlingStatus.REVIEWING,
+    }
+    assert set(by_id["t6"].handling) == {"m-f1", "m-f2"}  # 목록에도 메일별 기록이 붙는다
 
 
 def test_보낸_사람_조건은_스레드_안_아무_메일이나(uow_factory: SqlAlchemyUnitOfWorkFactory) -> None:

@@ -6,21 +6,21 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, String, and_, case, cast, exists, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, String, and_, cast, exists, func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from dpm.adapters.db.classifications import thread_classification
-from dpm.adapters.db.handling import thread_handling
+from dpm.adapters.db.handling import mail_handling
 from dpm.adapters.db.models import (
     MailAccountRow,
+    MailHandlingRow,
     MailRow,
     MailThreadRow,
     ThreadClassificationRow,
-    ThreadHandlingRow,
 )
 from dpm.domain.classification import MailCategory
 from dpm.domain.mail import Address, Attachment, MailFolderRole
-from dpm.domain.mail_handling import HandlingStatus
+from dpm.domain.mail_handling import HandlingStatus, MailHandling
 from dpm.domain.mail_query import MailFilter, ThreadSummary
 from dpm.domain.mail_store import Mail, MailAccountState, MailDirection, MailThread
 
@@ -109,11 +109,9 @@ class SqlMailRepository:
         self, filter: MailFilter, *, since: datetime | None, limit: int
     ) -> tuple[list[ThreadSummary], bool]:
         tc = ThreadClassificationRow
-        th = ThreadHandlingRow
         stmt = (
-            select(MailThreadRow, tc, th)
+            select(MailThreadRow, tc)
             .outerjoin(tc, tc.thread_id == MailThreadRow.id)
-            .outerjoin(th, th.thread_id == MailThreadRow.id)
             .order_by(MailThreadRow.last_at.desc(), MailThreadRow.id)
         )
         if since is not None:
@@ -149,13 +147,13 @@ class SqlMailRepository:
                 )
             )
         if filter.status:
-            stmt = stmt.where(_status_expr() == filter.status)
+            stmt = stmt.where(_status_filter(filter.status))
         rows = list(self._s.execute(stmt.offset(filter.offset).limit(limit + 1)).all())
         has_more = len(rows) > limit
-        threads = [_thread(r) for r, _, _ in rows[:limit]]
-        classes = {r.id: thread_classification(c) for r, c, _ in rows[:limit] if c is not None}
-        handling = {r.id: thread_handling(h) for r, _, h in rows[:limit] if h is not None}
+        threads = [_thread(r) for r, _ in rows[:limit]]
+        classes = {r.id: thread_classification(c) for r, c in rows[:limit] if c is not None}
         by_thread: dict[str, list[Mail]] = {t.id: [] for t in threads}
+        handling: dict[str, dict[str, MailHandling]] = {t.id: {} for t in threads}
         if threads:
             mail_stmt = (
                 select(MailRow)
@@ -164,8 +162,15 @@ class SqlMailRepository:
             )
             for row in self._s.scalars(mail_stmt):
                 by_thread[row.thread_id].append(_mail(row))
+            handled = (
+                select(MailHandlingRow, MailRow.thread_id)
+                .join(MailRow, MailRow.id == MailHandlingRow.mail_id)
+                .where(MailRow.thread_id.in_(list(by_thread)))
+            )
+            for h, thread_id in self._s.execute(handled):
+                handling[thread_id][h.mail_id] = mail_handling(h)
         items = [
-            ThreadSummary(t, tuple(by_thread[t.id]), classes.get(t.id), handling=handling.get(t.id))
+            ThreadSummary(t, tuple(by_thread[t.id]), classes.get(t.id), handling=handling[t.id])
             for t in threads
             if by_thread[t.id]
         ]
@@ -231,35 +236,44 @@ class SqlMailRepository:
         self._s.flush()
 
 
-def _status_expr() -> ColumnElement[str]:
-    """지금 처리 상태 (domain.mail_handling.effective_status 와 같은 규칙, 상태 없음 = '').
+def _has_status(status: HandlingStatus) -> ColumnElement[bool]:
+    """스레드에 이 처리 상태인 메일이 있는지 (domain.mail_handling.mail_statuses 와 같은 규칙).
 
-    find_threads 의 select 에 ThreadHandlingRow 가 outer join 되어 있어야 한다.
+    MailThreadRow 가 바깥 select 에 있어야 한다.
     """
-    th = ThreadHandlingRow
-    live = (MailRow.thread_id == MailThreadRow.id, MailRow.deleted_at.is_(None))
-    last_direction = (
-        select(MailRow.direction)
-        .where(*live)
-        .order_by(_at().desc(), MailRow.id.desc())
-        .limit(1)
-        .scalar_subquery()
+    m = aliased(MailRow)
+    o = aliased(MailRow)
+    h = MailHandlingRow
+    m_at = func.coalesce(m.sent_at, m.fetched_at)
+    o_at = func.coalesce(o.sent_at, o.fetched_at)
+    replied = exists().where(
+        o.thread_id == m.thread_id,
+        o.deleted_at.is_(None),
+        o.direction == MailDirection.OUT.value,
+        or_(o_at > m_at, and_(o_at == m_at, o.id > m.id)),
     )
-    last_received = (
-        select(func.max(MailRow.fetched_at))
-        .where(*live, MailRow.direction == MailDirection.IN.value)
-        .scalar_subquery()
+    if status is HandlingStatus.WAITING:
+        state = or_(h.status == status.value, and_(h.status.is_(None), ~replied))
+    else:
+        state = h.status == status.value
+    return exists(
+        select(m.id)
+        .outerjoin(h, h.mail_id == m.id)
+        .where(
+            m.thread_id == MailThreadRow.id,
+            m.deleted_at.is_(None),
+            m.direction == MailDirection.IN.value,
+            state,
+        )
     )
-    waiting = HandlingStatus.WAITING.value
-    return case(
-        (
-            and_(th.status == HandlingStatus.DONE.value, last_received > th.updated_at),
-            waiting,
-        ),
-        (th.status.is_not(None), th.status),
-        (last_direction == MailDirection.IN.value, waiting),
-        else_="",
-    )
+
+
+def _status_filter(status: str) -> ColumnElement[bool]:
+    """스레드 상태 = 응답 대기 > 검토 중 > 완료 순으로 이긴다."""
+    order = [HandlingStatus.WAITING, HandlingStatus.REVIEWING, HandlingStatus.DONE]
+    target = HandlingStatus(status)
+    higher = order[: order.index(target)]
+    return and_(_has_status(target), *(~_has_status(s) for s in higher))
 
 
 def _at() -> ColumnElement[datetime]:

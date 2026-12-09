@@ -224,10 +224,13 @@ details summary { cursor: pointer; color: var(--muted); margin: .5rem 0; }
 .htmx-indicator { opacity: 0; transition: opacity 200ms ease-in; }
 .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
 
-/* 메일 처리 기록 (ADR 0013) */
-.handling { margin: 1rem 0 1.5rem; }
-.handling h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
-.handling-note { white-space: pre-wrap; margin: .3rem 0 .6rem; }
+/* 메일 처리 기록 (ADR 0013) — 받은 메일 카드 안 */
+.handling { margin-top: .6rem; padding-top: .5rem; border-top: 1px dashed var(--line); }
+.handling-now { margin: 0; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.handling-note { white-space: pre-wrap; margin: .3rem 0; }
+.handling-edit summary { cursor: pointer; color: var(--muted); font-size: .88rem; margin-top: .3rem; }
+.handling-form { margin-top: .4rem; gap: .6rem; padding: .8rem; }
 .handling-form .choices { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
 .handling-form .choices legend { font-weight: 600; font-size: .9rem; padding: 0; margin-bottom: .3rem; }
 .handling-history li { margin: .3rem 0; }
+.badge-replied { color: var(--muted); }

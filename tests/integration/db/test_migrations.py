@@ -10,7 +10,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine, inspect, text
+from sqlalchemy import Connection, Engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from dpm.adapters.db.migrations import (
@@ -43,13 +43,13 @@ APP_TABLES = {
     "thread_classifications",
     "mail_classifications",
     "thread_assignments",
-    "thread_handling",
+    "mail_handling",
 }
 CLASSIFICATION_TABLES = {
     "thread_classifications",
     "mail_classifications",
     "thread_assignments",
-    "thread_handling",
+    "mail_handling",
 }
 
 
@@ -326,6 +326,7 @@ def test_0009_수동_지정은_프로젝트나_스레드를_지우면_함께_지
 
 
 def test_0010_처리_기록은_상태를_검사하고_스레드를_지우면_함께_지워진다(engine: Engine) -> None:
+    alembic(engine, "downgrade", "0010")
     now = "'2026-12-09 00:00:00'"
     with engine.begin() as conn:
         conn.execute(text(f"INSERT INTO mail_threads VALUES ('t1', 'k', {now}, {now}, 1)"))
@@ -344,6 +345,62 @@ def test_0010_처리_기록은_상태를_검사하고_스레드를_지우면_함
 
     alembic(engine, "downgrade", "0009")
     assert "thread_handling" not in tables(engine)
+
+
+def insert_mail(conn: Connection, mid: str, thread: str, direction: str, at: str) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO mails (id, account, source_ref, folder, direction, message_id, "
+            "thread_id, subject, from_email, from_name, to_addrs, cc_addrs, sent_at, "
+            'in_reply_to, "references", size, attachments, fetched_at) VALUES '
+            f"('{mid}', 'a', 'r/{mid}', 'inbox', '{direction}', '<{mid}>', '{thread}', '', "
+            f"'', '', '[]', '[]', {at}, '', '[]', 0, '[]', {at})"
+        )
+    )
+
+
+def test_0011_스레드_기록은_마지막_받은_메일로_옮기고_되돌릴_수_있다(engine: Engine) -> None:
+    alembic(engine, "downgrade", "0010")
+    t1, t2, t3 = "'2026-12-09 01:00:00'", "'2026-12-09 02:00:00'", "'2026-12-09 03:00:00'"
+    with engine.begin() as conn:
+        for tid in ("t1", "t2"):
+            conn.execute(text(f"INSERT INTO mail_threads VALUES ('{tid}', 'k', {t1}, {t3}, 1)"))
+        insert_mail(conn, "a1", "t1", "in", t1)
+        insert_mail(conn, "a2", "t1", "in", t2)  # 마지막 받은 메일
+        insert_mail(conn, "a3", "t1", "out", t3)
+        insert_mail(conn, "b1", "t2", "out", t1)  # 받은 메일 없음 → 옮기지 않음
+        conn.execute(
+            text(f"INSERT INTO thread_handling VALUES ('t1', 'done', 'portal_reply', '메모', {t3})")
+        )
+        conn.execute(
+            text(f"INSERT INTO thread_handling VALUES ('t2', 'reviewing', NULL, '', {t3})")
+        )
+        conn.execute(
+            text(
+                "INSERT INTO audit_log (entity, entity_id, action, diff, at) "
+                f"VALUES ('mail_handling', 't1', 'created', '{{}}', {t3})"
+            )
+        )
+
+    alembic(engine, "upgrade", "0011")
+    with engine.begin() as conn:
+        rows = conn.execute(text("SELECT mail_id, status, method, note FROM mail_handling")).all()
+        assert rows == [("a2", "done", "portal_reply", "메모")]
+        entities = conn.execute(text("SELECT entity FROM audit_log")).scalars().all()
+        assert entities == ["mail_thread_handling"]  # 옛 스레드 이력은 이름을 바꿔 둔다
+        conn.execute(text("DELETE FROM mails WHERE id = 'a2'"))
+        assert conn.execute(text("SELECT count(*) FROM mail_handling")).scalar() == 0
+        conn.execute(text(f"INSERT INTO mail_handling VALUES ('a1', 'reviewing', NULL, '', {t3})"))
+
+    alembic(engine, "downgrade", "0010")
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT thread_id, status FROM thread_handling")).all() == [
+            ("t1", "reviewing")
+        ]
+        assert conn.execute(text("SELECT entity FROM audit_log")).scalars().all() == [
+            "mail_handling"
+        ]
+    assert "mail_handling" not in tables(engine)
 
 
 # ---------------------------------------------------------------- 스냅샷

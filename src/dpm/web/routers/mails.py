@@ -7,7 +7,7 @@ from collections.abc import Callable
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from dpm.core.errors import DpmError, MailSourceError
 from dpm.domain.errors import DomainError
@@ -112,19 +112,30 @@ def thread_detail(request: Request, thread_id: str) -> HTMLResponse:
 # ---------------------------------------------------------------- 처리 기록 (ADR 0013)
 
 
-@router.post("/threads/{thread_id}/handling", response_class=HTMLResponse)
-def record_handling(request: Request, thread_id: str, form: FormData) -> Response:
-    """응답 대기·검토 중·완료(+ 완료 방법·메모)를 기록한다."""
+@router.post("/{mail_id}/handling", response_class=HTMLResponse)
+def record_handling(request: Request, mail_id: str, form: FormData) -> Response:
+    """받은 메일 한 통의 응답 대기·검토 중·완료(+ 완료 방법·메모)를 기록한다."""
     try:
-        services(request).mail_handling().record(
-            thread_id,
-            status=form.get("status", ""),
-            method=form.get("method", ""),
-            note=form.get("note", ""),
+        _, thread_id = (
+            services(request)
+            .mail_handling()
+            .record(
+                mail_id,
+                status=form.get("status", ""),
+                method=form.get("method", ""),
+                note=form.get("note", ""),
+            )
         )
     except (DomainError, DpmError) as exc:
         return flash(request, str(exc))
-    return hx_redirect(f"/mails/threads/{thread_id}")
+    return hx_redirect(f"/mails/threads/{thread_id}#mail-{mail_id}")
+
+
+@router.get("/{mail_id}/thread")
+def mail_in_thread(request: Request, mail_id: str) -> Response:
+    """메일 한 통 → 그 스레드 화면의 그 메일 위치 (변경 이력 화면의 링크)."""
+    thread_id = services(request).mail_query().mail(mail_id).thread_id
+    return RedirectResponse(f"/mails/threads/{thread_id}#mail-{mail_id}", status_code=303)
 
 
 # ---------------------------------------------------------------- 수동 지정 (2-7)
