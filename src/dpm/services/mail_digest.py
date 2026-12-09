@@ -1,0 +1,169 @@
+"""받은 메일 AI 정리 (ADR 0014) — 요약·요청사항·대응방안·할 일 후보·유의 사항.
+
+- 사람이 버튼을 눌렀을 때만 부른다. 결과는 보여 주기만 한다 (원칙 2).
+- 입력(보낸 글 + 모델 + 프롬프트 버전)이 같으면 저장된 정리를 그대로 돌려준다.
+  `force` 면 다시 부른다.
+- 하루 예산(`[ai] daily_budget_usd`, 이 PC 시간대 0시부터)을 넘으면 부르지 않는다.
+- Claude 호출은 트랜잭션 밖에서 한다. 응답을 받으면 정리와 사용량을 한 트랜잭션에 저장한다.
+- 본문은 `send_body` 가 켜져 있을 때만 원문에서 읽어 보내고, 저장하지 않는다 (원칙 3).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Collection
+from datetime import datetime, tzinfo
+
+from dpm.core.errors import NotFoundError
+from dpm.domain.ai_usage import AiUsage
+from dpm.domain.errors import InvalidStateError
+from dpm.domain.mail_digest import (
+    FEATURE,
+    OUTPUT_SCHEMA,
+    SYSTEM_PROMPT,
+    DigestError,
+    MailDigest,
+    build_input,
+    parse_digest,
+)
+from dpm.domain.mail_query import MailBody
+from dpm.domain.mail_store import Mail, MailDirection
+from dpm.domain.profile import Profile
+from dpm.ports.clock import Clock
+from dpm.ports.llm import Effort, LLMClient
+from dpm.ports.uow import UnitOfWorkFactory
+
+log = logging.getLogger(__name__)
+
+MAX_TOKENS = 16_000
+EFFORT: Effort = "medium"  # 상대 날짜 계산·요청 구분에 생각이 조금 필요하다
+
+
+class MailDigestService:
+    def __init__(
+        self,
+        uow_factory: UnitOfWorkFactory,
+        clock: Clock,
+        llm: LLMClient | None,
+        *,
+        body: Callable[[str], MailBody],
+        me: Callable[[], Profile],
+        model: str,
+        send_body: bool,
+        ai_accounts: Collection[str],
+        daily_budget_usd: float,
+        tz: tzinfo,
+    ) -> None:
+        self._uow_factory = uow_factory
+        self._clock = clock
+        self._llm = llm
+        self._body = body
+        self._me = me
+        self._model = model
+        self._send_body = send_body
+        self._ai_accounts = frozenset(ai_accounts)
+        self._budget = daily_budget_usd
+        self._tz = tz
+
+    @property
+    def sends_body(self) -> bool:
+        return self._send_body
+
+    def blocked_reason(self, account: str) -> str | None:
+        """이 계정 메일을 정리할 수 없는 이유 (할 수 있으면 None). 화면에서 버튼 대신 보여 준다."""
+        if self._llm is None:
+            return 'AI 정리가 꺼져 있습니다 — 설정 [ai] 에 enabled = true, provider = "anthropic"'
+        if account not in self._ai_accounts:
+            return f"계정 '{account}' 은(는) AI 정리를 하지 않도록 설정돼 있습니다 (ai = false)"
+        return None
+
+    def of_thread(self, thread_id: str) -> dict[str, MailDigest]:
+        with self._uow_factory() as uow:
+            return uow.digests.of_thread(thread_id)
+
+    def digest(self, mail_id: str, *, force: bool = False) -> tuple[MailDigest, str]:
+        """받은 메일 한 통을 정리한다. (정리, 메일의 스레드 id)."""
+        mail = self._mail(mail_id)
+        if mail.direction is not MailDirection.IN:
+            raise InvalidStateError("AI 정리는 받은 메일에만 합니다")
+        reason = self.blocked_reason(mail.account)
+        if reason is not None or self._llm is None:
+            raise InvalidStateError(reason or "AI 정리가 꺼져 있습니다")
+
+        text = self._body(mail_id).text if self._send_body else None
+        me = self._me()
+        inp = build_input(mail, text, me_name=me.name, me_emails=me.emails, tz=self._tz)
+        input_hash = inp.hash(self._model)
+        with self._uow_factory() as uow:
+            old = uow.digests.get(mail_id)
+            if old is not None and old.input_hash == input_hash and not force:
+                return old, mail.thread_id
+            spent = uow.ai_usage.cost_since(self._day_start())
+        if spent >= self._budget:
+            raise InvalidStateError(
+                f"오늘 AI 예산({self._budget:.2f}달러)을 다 썼습니다 (추정 {spent:.2f}달러). "
+                "내일 다시 하거나 설정 [ai] daily_budget_usd 를 늘리세요"
+            )
+
+        reply = self._llm.json(
+            model=self._model,
+            system=SYSTEM_PROMPT,
+            prompt=inp.text,
+            schema=OUTPUT_SCHEMA,
+            max_tokens=MAX_TOKENS,
+            effort=EFFORT,
+        )
+        now = self._clock.now()
+        usage = AiUsage.of(
+            at=now,
+            feature=FEATURE,
+            model=reply.model,
+            input_tokens=reply.input_tokens,
+            output_tokens=reply.output_tokens,
+        )
+        try:
+            digest = parse_digest(
+                reply.data,
+                mail_id=mail_id,
+                model=reply.model,
+                input_hash=input_hash,
+                used_body=inp.used_body,
+                now=now,
+            )
+        except DigestError:
+            self._record_usage(usage)  # 비용은 이미 들었다
+            raise
+        with self._uow_factory() as uow:
+            uow.ai_usage.add(usage)
+            uow.digests.save(digest)
+            uow.commit()
+        log.info(
+            "메일 AI 정리",
+            extra={
+                "mail_id": mail_id,
+                "model": reply.model,
+                "used_body": inp.used_body,
+                "cost_usd": round(usage.cost_usd, 4),
+            },
+        )
+        return digest, mail.thread_id
+
+    def spent_today(self) -> float:
+        with self._uow_factory() as uow:
+            return uow.ai_usage.cost_since(self._day_start())
+
+    def _record_usage(self, usage: AiUsage) -> None:
+        with self._uow_factory() as uow:
+            uow.ai_usage.add(usage)
+            uow.commit()
+
+    def _mail(self, mail_id: str) -> Mail:
+        with self._uow_factory() as uow:
+            try:
+                return uow.mails.get(mail_id)
+            except LookupError as exc:
+                raise NotFoundError("메일을 찾을 수 없습니다") from exc
+
+    def _day_start(self) -> datetime:
+        local = self._clock.now().astimezone(self._tz)
+        return local.replace(hour=0, minute=0, second=0, microsecond=0)

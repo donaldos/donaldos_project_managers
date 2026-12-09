@@ -93,6 +93,8 @@ def unclassified(request: Request, page: str = "") -> HTMLResponse:
 def thread_detail(request: Request, thread_id: str) -> HTMLResponse:
     svc = services(request).mail_query()
     summary = svc.thread(thread_id)
+    digest = services(request).mail_digest()
+    accounts = {m.account for m in summary.mails}
     return render(
         request,
         "mails/thread.html",
@@ -105,7 +107,29 @@ def thread_detail(request: Request, thread_id: str) -> HTMLResponse:
             "methods": list(ResolutionMethod),
             "note_max": NOTE_MAX,
             "handling_history": services(request).mail_handling().history(thread_id),
+            "digests": digest.of_thread(thread_id),
+            "digest_blocked": {a: digest.blocked_reason(a) for a in accounts},
+            "sends_body": digest.sends_body,
         },
+    )
+
+
+# ---------------------------------------------------------------- AI 정리 (ADR 0014)
+
+
+@router.post("/{mail_id}/digest", response_class=HTMLResponse)
+def make_digest(request: Request, mail_id: str, form: FormData) -> Response:
+    """받은 메일 한 통을 Claude 로 정리하고 그 자리(정리 블록)를 바꾼다. force = 다시 정리."""
+    svc = services(request).mail_digest()
+    try:
+        digest, _ = svc.digest(mail_id, force=form.get("force") == "1")
+        mail = services(request).mail_query().mail(mail_id)
+    except (DomainError, DpmError) as exc:
+        return flash(request, str(exc))
+    return render(
+        request,
+        "mails/_digest.html",
+        {"m": mail, "d": digest, "blocked": None, "sends_body": svc.sends_body},
     )
 
 

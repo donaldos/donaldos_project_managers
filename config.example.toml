@@ -33,6 +33,7 @@ path = 'D:\MailBackup'
 folders = { inbox = "INBOX", sent = "auto" }   # 이름은 대소문자 무시, sent = "auto" 면 Sent·보낸편지함 등에서 찾는다
 interval_min = 10
 initial_days = 30            # 처음 수집할 때 거슬러 올라갈 날 수 (1~365, 메일 날짜 기준). 그 뒤로는 이어받기
+ai = true                    # false 면 이 계정 메일은 AI 정리를 하지 않음 (ADR 0014)
 
 # kind = "imap": 메일 서버를 읽기 전용(EXAMINE·BODY.PEEK)으로 읽는다 (ADR 0011).
 #   비밀번호는 설정 파일이 아니라 keyring 에: `dpm secret set mail:<name>`
@@ -65,8 +66,11 @@ min_margin = 1.5
 enabled = true
 provider = "anthropic"       # anthropic | claude_cli | none
 model_fast = "claude-haiku-5-5"
+model_digest = "claude-sonnet-5-5"   # 받은 메일 정리(요약·요청사항·대응방안·할 일 후보), ADR 0014
 send_body = false            # true 면 메일 본문도 AI 로 보낸다 (기본: 제목·메타데이터만, ADR 0008)
-daily_budget_usd = 1.0
+daily_budget_usd = 1.0       # 하루(0시부터) AI 비용 상한(달러, 추정치). 넘으면 그날은 부르지 않음
+# API 키는 keyring 에: `dpm secret set anthropic`
+# 계정별로 AI 정리를 막으려면 그 [[mail.accounts]] 에 ai = false (예: 보안 확인 전 회사 계정)
 
 # 캘린더 일정을 대시보드에 보여 준다 — 읽기만 함 (ADR 0012).
 # 구글 캘린더 → 설정 → 해당 캘린더 → '캘린더 통합' → 'iCal 형식의 비공개 주소' 를 복사해

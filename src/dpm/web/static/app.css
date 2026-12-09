@@ -242,3 +242,18 @@ details[open] > summary > .when-closed { display: none; }
 .handling-form .choices legend { font-weight: 600; font-size: .9rem; padding: 0; margin-bottom: .3rem; }
 .handling-history li { margin: .3rem 0; }
 .badge-replied { color: var(--muted); }
+
+/* 받은 메일 AI 정리 (ADR 0014) */
+.digest { margin: .6rem 0; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--accent-soft); }
+.digest-head { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+.digest h4 { margin: .6rem 0 .2rem; font-size: .88rem; }
+.digest-summary { margin: .4rem 0; white-space: pre-wrap; }
+.digest-list { margin: 0; padding-left: 1.3rem; }
+.digest-list li { margin: .15rem 0; }
+.digest-meta { margin: .5rem 0 0; }
+.digest-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .4rem; }
+.badge-ai { background: var(--accent); color: #fff; }
+.badge-due { color: var(--danger); border: 1px solid currentColor; }
+.badge-owner-me { background: var(--accent); color: #fff; }
+.badge-owner-other, .badge-owner-unknown { color: var(--muted); border: 1px solid var(--line); }

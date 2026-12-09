@@ -308,6 +308,36 @@ class MailHandlingRow(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime())
 
 
+class MailDigestRow(Base):
+    """받은 메일 한 통의 AI 정리 (ADR 0014). data = 정리 결과 JSON. 본문은 저장하지 않는다."""
+
+    __tablename__ = "mail_digests"
+
+    mail_id: Mapped[str] = mapped_column(
+        ForeignKey("mails.id", ondelete="CASCADE"), primary_key=True
+    )
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    model: Mapped[str] = mapped_column(String(100))
+    prompt_version: Mapped[str] = mapped_column(String(20))
+    input_hash: Mapped[str] = mapped_column(String(64))
+    used_body: Mapped[bool]
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
+class AiUsageRow(Base):
+    """AI 호출 한 번의 사용량·추정 비용 (ADR 0014) — 하루 예산 계산용."""
+
+    __tablename__ = "ai_usage"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    feature: Mapped[str] = mapped_column(String(50))
+    model: Mapped[str] = mapped_column(String(100))
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cost_usd: Mapped[float] = mapped_column(Float)
+
+
 class MailClassificationRow(Base):
     """메일 한 통의 분류 결과와 근거. candidates = [{project_id, score, reasons}]."""
 

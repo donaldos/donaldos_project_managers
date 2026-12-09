@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from dpm.adapters.db.classifications import SqlMailClassificationRepository
 from dpm.adapters.db.contacts import SqlContactRepository
+from dpm.adapters.db.digests import SqlAiUsageRepository, SqlMailDigestRepository
 from dpm.adapters.db.handling import SqlMailHandlingRepository
 from dpm.adapters.db.mails import SqlMailRepository
 from dpm.adapters.db.members import SqlProjectMemberRepository
@@ -41,6 +42,8 @@ class SqlAlchemyUnitOfWork:
     mails: SqlMailRepository
     classifications: SqlMailClassificationRepository
     handling: SqlMailHandlingRepository
+    digests: SqlMailDigestRepository
+    ai_usage: SqlAiUsageRepository
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
@@ -63,6 +66,8 @@ class SqlAlchemyUnitOfWork:
         self.mails = SqlMailRepository(session)
         self.classifications = SqlMailClassificationRepository(session)
         self.handling = SqlMailHandlingRepository(session)
+        self.digests = SqlMailDigestRepository(session)
+        self.ai_usage = SqlAiUsageRepository(session)
         return self
 
     def __exit__(

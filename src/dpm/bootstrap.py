@@ -18,6 +18,7 @@ from fastapi import FastAPI
 from sqlalchemy import Engine
 
 from dpm import __version__
+from dpm.adapters.ai.anthropic_client import AnthropicLLMClient
 from dpm.adapters.calendar.ical_source import IcalSource
 from dpm.adapters.db.admin import SqliteDatabaseAdmin
 from dpm.adapters.db.engine import create_sqlite_engine
@@ -40,13 +41,21 @@ from dpm.core.config import (
     load_settings,
     resolve_config_path,
 )
-from dpm.core.errors import CalendarError, ConfigError, DpmError, MailSourceError, SecretError
+from dpm.core.errors import (
+    AIError,
+    CalendarError,
+    ConfigError,
+    DpmError,
+    MailSourceError,
+    SecretError,
+)
 from dpm.core.logging import configure_logging
 from dpm.domain.classification import Weights
 from dpm.domain.profile import Profile
 from dpm.ports.calendar import CalendarSource
 from dpm.ports.clock import Clock
 from dpm.ports.health import HealthCheck
+from dpm.ports.llm import LLMClient
 from dpm.ports.mail import MailSource
 from dpm.ports.secrets import SecretStore
 from dpm.ports.uow import UnitOfWorkFactory
@@ -62,6 +71,7 @@ from dpm.services.doctor import (
 )
 from dpm.services.jobs import JobRecorder
 from dpm.services.mail_classify import MailClassifyService
+from dpm.services.mail_digest import MailDigestService
 from dpm.services.mail_handling import MailHandlingService
 from dpm.services.mail_ingest import AccountSource, MailIngestService
 from dpm.services.mail_query import MailQueryService
@@ -90,11 +100,13 @@ class Container:
         settings: Settings | None = None,
         clock: Clock | None = None,
         secret_store: SecretStore | None = None,
+        llm: LLMClient | None = None,
     ) -> None:
         self._config_path = config_path
         self._settings = settings
         self._clock = clock
         self._secret_store = secret_store
+        self._llm = llm  # 테스트용 주입. 없으면 설정대로 만든다
         self._secrets: SecretService | None = None
         self._engine: Engine | None = None
         self._uow_factory: UnitOfWorkFactory | None = None
@@ -265,6 +277,23 @@ class Container:
     def mail_handling(self) -> MailHandlingService:
         return MailHandlingService(self.uow_factory(), self.clock())
 
+    def mail_digest(self) -> MailDigestService:
+        settings = self.settings()
+        ai = settings.ai
+        query = self.mail_query()
+        return MailDigestService(
+            self.uow_factory(),
+            self.clock(),
+            self.llm_client(),
+            body=query.body,
+            me=lambda: self.profile().get(),
+            model=ai.model_digest,
+            send_body=ai.send_body,
+            ai_accounts=[a.name for a in settings.mail.accounts if a.ai],
+            daily_budget_usd=ai.daily_budget_usd,
+            tz=self.local_tz(),
+        )
+
     def mail_sources(self) -> list[MailSource]:
         """설정의 메일 계정 중 수집할 수 있는 것 — eml_dir (ADR 0009)·imap (ADR 0011)."""
         sources: list[MailSource] = []
@@ -305,6 +334,27 @@ class Container:
             return ImaplibConnection.open(account.host, account.user, password)
 
         return connect
+
+    # ------------------------------------------------------------ AI (ADR 0008·0014)
+
+    def llm_client(self) -> LLMClient | None:
+        """설정에서 AI 가 꺼져 있으면 None. claude_cli 는 아직 없다 (ADR 0008)."""
+        if self._llm is not None:
+            return self._llm
+        ai = self.settings().ai
+        if not ai.enabled or ai.provider != "anthropic":
+            return None
+        return AnthropicLLMClient(self._anthropic_key)
+
+    def _anthropic_key(self) -> str:
+        """부를 때마다 keyring 에서 읽는다 (설정·로그에 남기지 않음)."""
+        try:
+            key = self.secret_store().get("anthropic")
+        except SecretError as exc:
+            raise AIError(f"API 키를 읽을 수 없습니다: {exc}") from exc
+        if not key:
+            raise AIError("Anthropic API 키가 없습니다 — dpm secret set anthropic")
+        return key.strip()
 
     # ------------------------------------------------------------ 캘린더 (ADR 0012)
 

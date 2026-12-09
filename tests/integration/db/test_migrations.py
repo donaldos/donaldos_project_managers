@@ -44,12 +44,17 @@ APP_TABLES = {
     "mail_classifications",
     "thread_assignments",
     "mail_handling",
+    "mail_digests",
+    "ai_usage",
 }
+# 0008 이후에 생긴 테이블 (0007 로 내리면 사라짐)
 CLASSIFICATION_TABLES = {
     "thread_classifications",
     "mail_classifications",
     "thread_assignments",
     "mail_handling",
+    "mail_digests",
+    "ai_usage",
 }
 
 
@@ -401,6 +406,31 @@ def test_0011_스레드_기록은_마지막_받은_메일로_옮기고_되돌릴
             "mail_handling"
         ]
     assert "mail_handling" not in tables(engine)
+
+
+def test_0012_메일_정리는_메일을_지우면_함께_지워지고_되돌릴_수_있다(engine: Engine) -> None:
+    now = "'2026-12-09 01:00:00'"
+    with engine.begin() as conn:
+        conn.execute(text(f"INSERT INTO mail_threads VALUES ('t1', 'k', {now}, {now}, 1)"))
+        insert_mail(conn, "a1", "t1", "in", now)
+        conn.execute(
+            text(
+                "INSERT INTO mail_digests VALUES "
+                f"('a1', '{{\"headline\": \"h\"}}', 'claude-sonnet-5-5', '1', 'hash', 1, {now})"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO ai_usage (at, feature, model, input_tokens, output_tokens, cost_usd) "
+                f"VALUES ({now}, 'mail_digest', 'claude-sonnet-5-5', 10, 5, 0.001)"
+            )
+        )
+        conn.execute(text("DELETE FROM mails WHERE id = 'a1'"))
+        assert conn.execute(text("SELECT count(*) FROM mail_digests")).scalar() == 0
+        assert conn.execute(text("SELECT count(*) FROM ai_usage")).scalar() == 1  # 비용 기록은 남김
+
+    alembic(engine, "downgrade", "0011")
+    assert {"mail_digests", "ai_usage"} & tables(engine) == set()
 
 
 # ---------------------------------------------------------------- 스냅샷

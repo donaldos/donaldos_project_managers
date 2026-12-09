@@ -87,6 +87,9 @@
     </ul></dd>
     {% endif %}
   </dl>
+  {% if m.direction.value == "in" %}
+  {% with d = digests.get(m.id), blocked = digest_blocked.get(m.account) %}{% include "mails/_digest.html" %}{% endwith %}
+  {% endif %}
   <div id="body-{{ m.id }}" class="mail-body-slot">
     {% if loop.last %}
     <div hx-get="/mails/{{ m.id }}/body" hx-trigger="load" hx-target="#body-{{ m.id }}" hx-swap="innerHTML">

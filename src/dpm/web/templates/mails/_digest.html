@@ -1,0 +1,52 @@
+{# 받은 메일 AI 정리 (ADR 0014) — m: 메일, d: 정리(없으면 None), blocked: 정리할 수 없는 이유
+   버튼은 이 블록 전체를 새 결과로 바꾼다 (hx-swap outerHTML). 오류는 화면 위 알림으로. #}
+<section class="digest" id="digest-{{ m.id }}" aria-label="AI 정리">
+  {% if d %}
+  <header class="digest-head">
+    <span class="badge badge-ai">AI 정리</span>
+    <strong>{{ d.headline }}</strong>
+  </header>
+  {% if d.summary %}<p class="digest-summary">{{ d.summary }}</p>{% endif %}
+  {% if d.requests %}
+  <h4>요청사항</h4>
+  <ul class="digest-list">
+    {% for r in d.requests %}
+    <li>{% if r.who %}<strong>{{ r.who }}</strong> — {% endif %}{{ r.what }}{% if r.due %} <span class="badge badge-due">~{{ r.due.isoformat() }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if d.responses %}
+  <h4>대응방안</h4>
+  <ol class="digest-list">
+    {% for x in d.responses %}<li>{{ x }}</li>{% endfor %}
+  </ol>
+  {% endif %}
+  {% if d.todos %}
+  <h4>할 일 후보 <span class="muted small">(Todo 로 만들지는 않음)</span></h4>
+  <ul class="digest-list">
+    {% for t in d.todos %}
+    <li><span class="badge badge-owner-{{ t.owner.value }}">{{ t.owner.label }}</span> {{ t.text }}{% if t.due %} <span class="badge badge-due">~{{ t.due.isoformat() }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if d.cautions %}
+  <h4>유의 사항</h4>
+  <ul class="digest-list">
+    {% for x in d.cautions %}<li>{{ x }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  <p class="muted small digest-meta">{{ d.model }} · {{ d.created_at | local_dt }}
+    {% if not d.used_body %} · <span title="설정 [ai] send_body = false">본문 없이 제목·메타데이터 기준</span>{% endif %}
+    · AI 결과라 틀릴 수 있습니다</p>
+  {% endif %}
+  {% if blocked %}
+  <p class="hint">{{ blocked }}</p>
+  {% else %}
+  <form class="digest-form" hx-post="/mails/{{ m.id }}/digest" hx-target="#digest-{{ m.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
+    {% if d %}<input type="hidden" name="force" value="1">{% endif %}
+    <button type="submit" class="btn btn-small">{{ "다시 정리" if d else "AI 정리" }}</button>
+    <span class="htmx-indicator muted small">Claude 가 정리하는 중… (보통 10~30초)</span>
+    {% if not d and not sends_body %}<span class="muted small">본문 전송이 꺼져 있어 제목·메타데이터로만 정리합니다</span>{% endif %}
+  </form>
+  {% endif %}
+</section>

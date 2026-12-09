@@ -6,11 +6,13 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
+from dpm.domain.ai_usage import AiUsage
 from dpm.domain.classification import (
     MailClassification,
     ThreadAssignment,
     ThreadClassification,
 )
+from dpm.domain.mail_digest import MailDigest
 from dpm.domain.mail_handling import MailHandling
 from dpm.domain.mail_query import MailFilter, ThreadSummary
 from dpm.domain.mail_store import Mail, MailAccountState, MailThread
@@ -116,6 +118,30 @@ class MailClassificationRepository(Protocol):
 
     def unassign(self, thread_id: str) -> bool:
         """지정을 지운다. 지운 것이 있었는지."""
+        ...
+
+
+class MailDigestRepository(Protocol):
+    """받은 메일 AI 정리 (ADR 0014). `UnitOfWork.digests` 로 쓴다."""
+
+    def get(self, mail_id: str) -> MailDigest | None: ...
+
+    def of_thread(self, thread_id: str) -> dict[str, MailDigest]:
+        """스레드 안 메일의 정리 {mail_id: 정리} — 정리하지 않은 메일은 빠진다."""
+        ...
+
+    def save(self, digest: MailDigest) -> None:
+        """없으면 추가, 있으면 덮어쓴다."""
+        ...
+
+
+class AiUsageRepository(Protocol):
+    """AI 호출 사용량 (ADR 0014). `UnitOfWork.ai_usage` 로 쓴다."""
+
+    def add(self, usage: AiUsage) -> None: ...
+
+    def cost_since(self, at: datetime) -> float:
+        """at 이후 쓴 비용 합계(달러)."""
         ...
 
 

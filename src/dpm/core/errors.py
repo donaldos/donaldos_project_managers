@@ -44,6 +44,13 @@ class CalendarError(DpmError):
     """캘린더를 읽을 수 없음. 메시지에 비공개 주소(비밀값)를 넣지 않는다."""
 
 
+class AIError(DpmError):
+    """AI(LLM) 호출 실패 — 키 없음·인증·요청 한도·연결·응답 형식.
+
+    메시지에 키나 메일 본문을 넣지 않는다.
+    """
+
+
 class NotFoundError(DpmError):
     """요청한 항목이 없음 (이미 삭제됐거나 잘못된 id)."""
 

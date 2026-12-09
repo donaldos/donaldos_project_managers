@@ -88,6 +88,8 @@ class MailAccount(_Section):
     interval_min: int = Field(default=10, ge=1)
     # 처음 수집할 때 거슬러 올라갈 기간. 그 뒤로는 마지막 위치부터 이어받는다 (ADR 0008)
     initial_days: int = Field(default=30, ge=1, le=365)
+    # 이 계정 메일을 AI 로 정리할 수 있는지 (ADR 0014). 보안 확인 전 회사 계정은 false 로
+    ai: bool = True
 
     @model_validator(mode="after")
     def _imap_needs_host(self) -> Self:
@@ -131,8 +133,12 @@ class AIConfig(_Section):
     enabled: bool = True
     provider: Literal["anthropic", "claude_cli", "none"] = "anthropic"
     model_fast: str = "claude-haiku-5-5"
+    # 받은 메일 정리(요약·요청사항·대응방안) 모델 — ADR 0014
+    model_digest: str = Field(default="claude-sonnet-5-5", min_length=1)
     # 메일 본문을 AI 로 보낼지. 기본은 보내지 않음(제목·메타데이터만) — ADR 0008
     send_body: bool = False
+    # 하루(이 PC 시간대 0시부터) AI 비용 상한(달러, 추정치). 넘으면 그날은 부르지 않는다.
+    # 0 = AI 호출 안 함
     daily_budget_usd: float = Field(default=1.0, ge=0)
 
 

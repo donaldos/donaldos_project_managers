@@ -82,6 +82,8 @@ domain → (아무것도 의존하지 않음)
 | `mail_classifications` ✔ | mail_id(PK, FK CASCADE), category, project_id(FK SET NULL), verdict, score, candidates(JSON: 프로젝트·점수·이유), classified_at | 메일마다 근거 |
 | `thread_assignments` ✔ | thread_id(PK, FK CASCADE), project_id(FK CASCADE, NULL = 업무 아님), assigned_at | 사람의 지정 (2-7) · 규칙보다 항상 우선 · 전부 다시 분류해도 남음 |
 | `mail_handling` ✔ | mail_id(PK, FK CASCADE, 받은 메일만), status(waiting/reviewing/done), method(mail_reply/portal_reply/call_meeting/no_action/other, 완료일 때만), note, updated_at | 처리 기록 (ADR 0013) · 기록 없는 받은 메일은 뒤에 내가 답하지 않았으면 응답 대기 · 스레드 상태는 메일 상태를 모음 · 이력은 audit_log(`mail_handling`) |
+| `mail_digests` ✔ | mail_id(PK, FK CASCADE, 받은 메일만), data(JSON: headline·summary·requests·responses·todos·cautions), model, prompt_version, input_hash, used_body, created_at | AI 정리 (ADR 0014) · 본문은 저장하지 않음 · 입력 해시가 같으면 다시 부르지 않음 |
+| `ai_usage` ✔ | id, at, feature, model, input_tokens, output_tokens, cost_usd | AI 호출 사용량·추정 비용 — 하루 예산(`[ai] daily_budget_usd`) 계산. 메일을 지워도 남김 |
 | `issues` | id, project_id, title, body, severity, status, assignee_id, due, resolved_at | |
 | `issue_events` | issue_id, action, field, old, new, at | 변경 이력 |
 | `issue_mails` | issue_id, mail_id | 근거·타임라인 |

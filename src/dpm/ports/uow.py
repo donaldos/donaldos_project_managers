@@ -12,7 +12,9 @@ from types import TracebackType
 from typing import Protocol, Self
 
 from dpm.ports.mail_store import (
+    AiUsageRepository,
     MailClassificationRepository,
+    MailDigestRepository,
     MailHandlingRepository,
     MailRepository,
 )
@@ -65,6 +67,12 @@ class UnitOfWork(Protocol):
 
     @property
     def handling(self) -> MailHandlingRepository: ...
+
+    @property
+    def digests(self) -> MailDigestRepository: ...
+
+    @property
+    def ai_usage(self) -> AiUsageRepository: ...
 
     def __enter__(self) -> Self: ...
 
