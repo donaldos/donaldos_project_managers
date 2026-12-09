@@ -1,10 +1,27 @@
-{# 원문에서 읽은 본문 — 저장하지 않고 보여 주기만. HTML 메일도 글자로만 (스크립트·추적 이미지 차단) #}
+{# 원문에서 읽은 본문 — 저장하지 않고 보여 주기만. HTML 메일도 글자로만 (스크립트·추적 이미지 차단)
+   접기·펼치기는 <details> 와 CSS 만 (CSP: 인라인 스크립트 없음) — 나누는 규칙은 domain/mail_body.py #}
 {% if error %}
 <p class="alert alert-error" role="alert">{{ error }}</p>
 {% elif body.text %}
-<pre class="mail-body">{{ body.text }}</pre>
-{% if body.truncated %}<p class="hint">본문이 길어 앞부분만 보여 줍니다. 전체는 원문(.eml)으로 여세요.</p>{% endif %}
-{% if body.from_html %}<p class="hint">HTML 메일을 글자로만 보여 줍니다 (서식·그림 제외).</p>{% endif %}
+{% set p = body.parts %}
+<details class="body-box" open>
+  <summary><span class="when-open">본문 접기</span><span class="when-closed">본문 펼치기</span></summary>
+  <pre class="mail-body">{{ p.head }}</pre>
+  {% if p.rest %}
+  <details class="body-more">
+    <summary><span class="when-closed">나머지 {{ p.rest_lines }}줄 펼치기</span><span class="when-open">나머지 접기</span></summary>
+    <pre class="mail-body mail-body-cont">{{ p.rest }}</pre>
+  </details>
+  {% endif %}
+  {% if p.quoted %}
+  <details class="body-quoted">
+    <summary><span class="when-closed">이전 메일 인용 {{ p.quoted_lines }}줄 펼치기</span><span class="when-open">이전 메일 인용 접기</span></summary>
+    <pre class="mail-body mail-body-quoted">{{ p.quoted }}</pre>
+  </details>
+  {% endif %}
+  {% if body.truncated %}<p class="hint">본문이 길어 앞부분만 보여 줍니다. 전체는 원문(.eml)으로 여세요.</p>{% endif %}
+  {% if body.from_html %}<p class="hint">HTML 메일을 글자로만 보여 줍니다 (서식·그림 제외).</p>{% endif %}
+</details>
 {% else %}
 <p class="muted">본문이 없습니다.</p>
 {% endif %}

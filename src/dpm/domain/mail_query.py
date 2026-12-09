@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from dpm.domain.classification import MailClassification, ThreadClassification
+from dpm.domain.mail_body import BodyParts, split_body
 from dpm.domain.mail_handling import HandlingStatus, MailHandling, mail_statuses, thread_status
 from dpm.domain.mail_store import Mail, MailDirection, MailThread
 
@@ -157,6 +158,11 @@ class MailBody:
     text: str
     truncated: bool = False
     from_html: bool = False
+
+    @property
+    def parts(self) -> BodyParts:
+        """화면용: 앞부분·접힌 나머지·인용된 이전 메일."""
+        return split_body(self.text)
 
 
 def since(now: datetime, days: int) -> datetime | None:

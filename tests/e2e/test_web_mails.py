@@ -137,6 +137,34 @@ def test_스레드_상세·본문·원문(container: Container, client: TestClie
     assert b"Message-ID: <q@x>" in res.content
 
 
+def test_본문_접기·인용_접기(container: Container, client: TestClient, mail_root: Path) -> None:
+    body = "\n".join(f"line {i}" for i in range(1, 41)) + "\n\n-----Original Message-----\nold"
+    write_eml(
+        mail_root,
+        "Inbox/long.eml",
+        eml_bytes(message_id="<long@x>", subject="Long", body=body.encode()),
+        mtime=FixedClock().now() - timedelta(hours=1),
+    )
+    container.mail_ingest().run()
+    url = next(
+        u
+        for u, s in re.findall(
+            r'<a href="(/mails/threads/[\w-]+)">([^<]+)</a>', ok(client, "/mails")
+        )
+        if s == "Long"
+    )
+    [mail_id] = re.findall(r'id="mail-([\w-]+)"', ok(client, url))
+
+    html = ok(client, f"/mails/{mail_id}/body")
+
+    assert '<details class="body-box" open>' in html
+    assert "나머지 20줄 펼치기" in html
+    assert "이전 메일 인용 2줄 펼치기" in html
+    head = html.split('<details class="body-more">')[0]
+    assert "line 20" in head and "line 21" not in head  # 21줄부터는 접힌 쪽
+    assert "<script" not in html  # CSP — 접기는 details 로만
+
+
 def test_첨부_목록(container: Container, client: TestClient) -> None:
     container.mail_ingest().run()
     url = [u for u in re.findall(r'href="(/mails/threads/[\w-]+)"', ok(client, "/mails"))][1]
