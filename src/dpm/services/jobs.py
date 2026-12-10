@@ -14,10 +14,12 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import timedelta
 from functools import wraps
 
-from dpm.domain.jobs import JobRun
+from dpm.domain.jobs import JobHealth, JobRun, job_health
 from dpm.ports.clock import Clock
 from dpm.ports.uow import UnitOfWorkFactory
 
@@ -83,3 +85,50 @@ class JobRecorder:
         if stale:
             log.warning("중단된 작업 기록 정리", extra={"count": len(stale)})
         return len(stale)
+
+
+HEALTH_RUNS = 20  # 작업마다 살펴보는 최근 실행 수 (연속 실패 횟수의 상한)
+RECENT_RUNS = 50
+
+
+@dataclass(frozen=True, slots=True)
+class WatchedJob:
+    """상태를 지켜볼 주기 작업 — job_runs.job 이름, 화면 이름, 실행 주기."""
+
+    job: str
+    label: str
+    interval: timedelta
+
+
+class JobStatusService:
+    """주기 작업이 제대로 돌고 있는지 — 화면 위쪽 실패 배지와 작업 기록 화면 (2-9)."""
+
+    def __init__(
+        self, uow_factory: UnitOfWorkFactory, clock: Clock, watched: Sequence[WatchedJob]
+    ) -> None:
+        self._uow_factory = uow_factory
+        self._clock = clock
+        self._watched = list(watched)
+
+    def health(self) -> list[JobHealth]:
+        now = self._clock.now()
+        result: list[JobHealth] = []
+        with self._uow_factory() as uow:
+            for w in self._watched:
+                runs = uow.job_runs.recent(limit=HEALTH_RUNS, job=w.job)
+                last_ok = None if any(r.ok for r in runs) else uow.job_runs.last_ok(w.job)
+                result.append(
+                    job_health(w.job, w.label, runs, now=now, interval=w.interval, last_ok=last_ok)
+                )
+        return result
+
+    def labels(self) -> dict[str, str]:
+        """job_runs.job 이름 → 화면 이름 (지켜보는 작업만)."""
+        return {w.job: w.label for w in self._watched}
+
+    def problems(self) -> list[JobHealth]:
+        return [h for h in self.health() if h.problem]
+
+    def recent(self, *, limit: int = RECENT_RUNS) -> list[JobRun]:
+        with self._uow_factory() as uow:
+            return uow.job_runs.recent(limit=limit)

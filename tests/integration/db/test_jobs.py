@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from dpm.adapters.db.uow import SqlAlchemyUnitOfWorkFactory
-from dpm.adapters.scheduler import APSchedulerAdapter
-from dpm.domain.jobs import JobRun
-from dpm.services.jobs import INTERRUPTED, MAX_ERROR_CHARS, JobRecorder
+from dpm.adapters.scheduler import FIRST_RUN_DELAY, APSchedulerAdapter
+from dpm.domain.jobs import JobRun, JobState
+from dpm.services.jobs import (
+    HEALTH_RUNS,
+    INTERRUPTED,
+    MAX_ERROR_CHARS,
+    JobRecorder,
+    JobStatusService,
+    WatchedJob,
+)
 from dpm.worker.scheduler import JobScheduler, JobSpec
-from tests.fakes.clock import FixedClock
+from tests.fakes.clock import DEFAULT_NOW, FixedClock
 from tests.fakes.scheduler import ManualScheduler
 
 
@@ -181,7 +188,47 @@ def test_APScheduler_어댑터_등록과_시작_종료() -> None:
     adapter.start()
     try:
         assert adapter.job_ids() == ["tick"]
+        # 첫 실행은 주기(1분)를 기다리지 않고 곧바로 (2-9)
+        first = adapter._scheduler.get_job("tick").next_run_time
+        assert first - datetime.now(UTC) < FIRST_RUN_DELAY + timedelta(seconds=5)
         adapter.start()  # 두 번 시작해도 오류 없음
     finally:
         adapter.shutdown()
     adapter.shutdown()  # 두 번 종료해도 오류 없음
+
+
+# ---------------------------------------------------------------- 작업 상태 (2-9)
+
+
+def test_작업_상태_서비스(
+    recorder: JobRecorder, uow_factory: SqlAlchemyUnitOfWorkFactory, clock: FixedClock
+) -> None:
+    watched = [
+        WatchedJob("mail_ingest:회사", "메일 수집 · 회사", timedelta(minutes=10)),
+        WatchedJob("mail_ingest:개인", "메일 수집 · 개인", timedelta(minutes=10)),
+    ]
+    svc = JobStatusService(uow_factory, clock, watched)
+    recorder.finish(recorder.start("mail_ingest:회사"), ok=True, summary="새 메일 3")
+    for _ in range(HEALTH_RUNS + 1):  # 살펴보는 범위보다 많이 연달아 실패
+        clock.advance(minutes=10)
+        recorder.finish(recorder.start("mail_ingest:회사"), ok=False, error="X: 로그인 실패")
+    recorder.finish(recorder.start("backup"), ok=False)  # 지켜보지 않는 작업
+
+    company, personal = svc.health()
+
+    assert (company.state, company.failures) == (JobState.FAILING, HEALTH_RUNS)
+    assert company.last_ok_at == DEFAULT_NOW  # 범위 밖의 성공을 따로 찾았다
+    assert personal.state == JobState.NEVER
+    assert [h.job for h in svc.problems()] == ["mail_ingest:회사"]
+    assert svc.labels()["mail_ingest:개인"] == "메일 수집 · 개인"
+    assert len(svc.recent(limit=5)) == 5
+
+
+def test_last_ok_는_성공이_없으면_None(
+    recorder: JobRecorder, uow_factory: SqlAlchemyUnitOfWorkFactory
+) -> None:
+    recorder.finish(recorder.start("j"), ok=False)
+
+    with uow_factory() as uow:
+        assert uow.job_runs.last_ok("j") is None
+        assert uow.job_runs.last_ok("없음") is None

@@ -70,6 +70,16 @@ class SqlJobRunRepository:
             stmt = stmt.where(JobRunRow.job == job)
         return [_job_run(r) for r in self._s.scalars(stmt.limit(limit))]
 
+    def last_ok(self, job: str) -> JobRun | None:
+        stmt = (
+            select(JobRunRow)
+            .where(JobRunRow.job == job, JobRunRow.ok.is_(True))
+            .order_by(JobRunRow.started_at.desc(), JobRunRow.id.desc())
+            .limit(1)
+        )
+        row = self._s.scalars(stmt).first()
+        return None if row is None else _job_run(row)
+
     def running(self) -> list[JobRun]:
         stmt = (
             select(JobRunRow)

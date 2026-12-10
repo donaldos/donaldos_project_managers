@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 MISFIRE_GRACE_SECONDS = 300
+FIRST_RUN_DELAY = timedelta(seconds=15)
 
 
 class APSchedulerAdapter:
@@ -22,12 +23,15 @@ class APSchedulerAdapter:
         )
 
     def add_interval_job(self, job_id: str, func: Callable[[], None], interval: timedelta) -> None:
+        # 첫 실행은 주기를 기다리지 않고 서버가 뜬 직후에 — 꺼져 있던 동안의 메일을 바로 받고,
+        # 화면의 '수집 멈춤' 배지가 주기만큼 남아 있지 않게 (2-9)
         self._scheduler.add_job(
             func,
             IntervalTrigger(seconds=int(interval.total_seconds())),
             id=job_id,
             name=job_id,
             replace_existing=True,
+            next_run_time=datetime.now(UTC) + FIRST_RUN_DELAY,
         )
 
     def job_ids(self) -> list[str]:

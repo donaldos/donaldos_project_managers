@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -98,6 +99,14 @@ _ENTITY_ENUMS: dict[str, dict[str, _LabelEnum]] = {
 def local_dt(value: datetime | None) -> str:
     """UTC 시각 → 이 PC 의 현지 시각 문자열."""
     return EMPTY if value is None else value.astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+_ERROR_PREFIX = re.compile(r"^[A-Z]\w*(Error|Failed|Exception): ")
+
+
+def job_error(text: str) -> str:
+    """job_runs.error 의 'MailIngestFailed: …' 같은 예외 이름을 떼고 내용만."""
+    return _ERROR_PREFIX.sub("", text, count=1) or text
 
 
 def file_size(size: int) -> str:

@@ -26,6 +26,8 @@
       <a href="{{ href }}" {% if page == key %}aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
+    {# 메일 수집 실패 배지 (2-9) — 1분마다 다시 확인 #}
+    <span class="job-alert" hx-get="/jobs/alert" hx-trigger="load, every 60s" hx-swap="innerHTML"></span>
     <a class="nav-me" href="/profile" {% if page == "profile" %}aria-current="page"{% endif %}>내 프로필</a>
   </header>
 

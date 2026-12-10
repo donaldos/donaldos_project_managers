@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}작업 기록{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <h1>작업 기록</h1>
+  <p class="muted">서버(<code>dpm serve</code>)가 떠 있는 동안 주기적으로 도는 작업입니다. 실패하면 화면 위쪽에 빨간 배지가 뜹니다.</p>
+</section>
+
+{% if health %}
+<table class="table jobs">
+  <thead><tr><th>작업</th><th>상태</th><th>마지막 실행</th><th>마지막 성공</th><th>결과</th></tr></thead>
+  <tbody>
+  {% for h in health %}
+    <tr class="{{ 'job-problem' if h.problem }}">
+      <td>{{ h.label }}</td>
+      <td class="nowrap">
+        <span class="badge badge-job-{{ h.state.value }}">{{ h.state.label }}</span>
+        {% if h.failures > 1 %}<span class="muted small">{{ h.failures }}번 연속</span>{% endif %}
+        {% if h.running %}<span class="muted small">· 실행 중</span>{% endif %}
+      </td>
+      <td class="nowrap">{{ h.last.finished_at | local_dt if h.last else "—" }}</td>
+      <td class="nowrap">{{ h.last_ok_at | local_dt if h.last_ok_at else "—" }}</td>
+      <td>
+        {% if h.last and not h.last.ok %}<span class="job-error">{{ h.last.error | job_error }}</span>
+        {% elif h.state.value == "stale" %}<span class="job-error">한동안 실행되지 않았습니다 — 서버를 다시 띄우면 이어서 수집합니다</span>
+        {% elif h.last %}{{ h.last.summary }}
+        {% else %}<span class="muted">서버가 뜨면 곧 첫 수집을 합니다</span>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="hint">서버 없이 바로 수집하려면 <code>uv run dpm mail fetch</code> — 오류가 그 자리에 보입니다. 비밀번호 문제면 <code>uv run dpm doctor</code> 로 점검하세요.</p>
+{% else %}
+<section class="empty"><h2>지켜보는 작업이 없습니다</h2>
+  <p class="muted">설정 파일에 메일 계정(<code>[[mail.accounts]]</code>)을 넣으면 수집 작업이 생깁니다.</p></section>
+{% endif %}
+
+{% if runs %}
+<h2>최근 실행</h2>
+<table class="table">
+  <thead><tr><th>시작</th><th>작업</th><th>결과</th><th>내용</th></tr></thead>
+  <tbody>
+  {% for r in runs %}
+    <tr>
+      <td class="nowrap">{{ r.started_at | local_dt }}</td>
+      <td>{{ labels.get(r.job, r.job) }}</td>
+      <td class="nowrap">
+        {% if r.running %}<span class="muted">실행 중</span>
+        {% elif r.ok %}<span class="badge badge-job-ok">성공</span>
+        {% else %}<span class="badge badge-job-failing">실패</span>{% endif %}
+      </td>
+      <td>{% if r.ok is false %}<span class="job-error">{{ r.error | job_error }}</span>{% else %}{{ r.summary }}{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted">최근 50건까지 보여 줍니다.</p>
+{% endif %}
+{% endblock %}

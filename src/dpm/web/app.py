@@ -23,6 +23,7 @@ from dpm.core.errors import NotFoundError
 from dpm.services.audit import AuditService
 from dpm.services.calendar import CalendarService
 from dpm.services.contacts import ContactService
+from dpm.services.jobs import JobStatusService
 from dpm.services.mail_classify import MailClassifyService
 from dpm.services.mail_digest import MailDigestService
 from dpm.services.mail_handling import MailHandlingService
@@ -39,6 +40,7 @@ from dpm.web.routers import (
     contacts,
     health,
     history,
+    jobs,
     mails,
     members,
     organizations,
@@ -86,6 +88,8 @@ class WebServices(Protocol):
 
     def calendar(self) -> CalendarService: ...
 
+    def job_status(self) -> JobStatusService: ...
+
 
 class Lifecycle(Protocol):
     """서버 시작·종료에 맞춰 함께 켜고 끄는 구성 요소 (예: 스케줄러)."""
@@ -127,6 +131,7 @@ def create_templates() -> Jinja2Templates:
     )
     templates.env.filters["local_dt"] = present.local_dt
     templates.env.filters["file_size"] = present.file_size
+    templates.env.filters["job_error"] = present.job_error
     return templates
 
 
@@ -172,5 +177,6 @@ def create_app(services: WebServices, *, lifecycle: Sequence[Lifecycle] = ()) ->
     app.include_router(profile.router)
     app.include_router(transfer.router)
     app.include_router(mails.router)
+    app.include_router(jobs.router)
     app.add_exception_handler(NotFoundError, _not_found)
     return app

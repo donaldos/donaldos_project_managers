@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -69,7 +69,7 @@ from dpm.services.doctor import (
     SecretsCheck,
     SkippedCheck,
 )
-from dpm.services.jobs import JobRecorder
+from dpm.services.jobs import JobRecorder, JobStatusService, WatchedJob
 from dpm.services.mail_classify import MailClassifyService
 from dpm.services.mail_digest import MailDigestService
 from dpm.services.mail_handling import MailHandlingService
@@ -84,7 +84,7 @@ from dpm.services.secrets import SecretService
 from dpm.services.traits import ProjectTraitService
 from dpm.services.transfer import TransferService
 from dpm.web.app import Lifecycle, create_app
-from dpm.worker.jobs import default_jobs
+from dpm.worker.jobs import MAIL_JOB_PREFIX, default_jobs
 from dpm.worker.scheduler import JobScheduler
 
 PRE_MIGRATE_DIRNAME = "pre-migrate"
@@ -409,11 +409,22 @@ class Container:
     def job_recorder(self) -> JobRecorder:
         return JobRecorder(self.uow_factory(), self.clock())
 
-    def scheduler(self) -> JobScheduler:
+    def _scheduled_mail_accounts(self) -> list[tuple[str, int]]:
+        """주기 수집하는 메일 계정 — (이름, 주기 분). 수집할 수 없는 kind 는 뺀다."""
         sources = {s.name for s in self.mail_sources()}
-        accounts = [
+        return [
             (a.name, a.interval_min) for a in self.settings().mail.accounts if a.name in sources
         ]
+
+    def job_status(self) -> JobStatusService:
+        watched = [
+            WatchedJob(MAIL_JOB_PREFIX + name, f"메일 수집 · {name}", timedelta(minutes=minutes))
+            for name, minutes in self._scheduled_mail_accounts()
+        ]
+        return JobStatusService(self.uow_factory(), self.clock(), watched)
+
+    def scheduler(self) -> JobScheduler:
+        accounts = self._scheduled_mail_accounts()
         jobs = default_jobs(mail=self.mail_ingest, accounts=accounts, classify=self.mail_classify)
         return JobScheduler(APSchedulerAdapter(), self.job_recorder, jobs)
 

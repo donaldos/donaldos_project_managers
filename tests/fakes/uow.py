@@ -82,6 +82,9 @@ class MemoryJobRuns:
         runs = [r for r in self._s.job_runs.values() if job is None or r.job == job]
         return sorted(runs, key=lambda r: (r.started_at, r.id or 0), reverse=True)[:limit]
 
+    def last_ok(self, job: str) -> JobRun | None:
+        return next((r for r in self.recent(limit=10**9, job=job) if r.ok), None)
+
     def running(self) -> list[JobRun]:
         runs = [r for r in self._s.job_runs.values() if r.running]
         return sorted(runs, key=lambda r: (r.started_at, r.id or 0))

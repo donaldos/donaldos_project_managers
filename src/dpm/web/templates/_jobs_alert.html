@@ -1,0 +1,9 @@
+{# 화면 위쪽 작업 상태 배지 (2-9) — base.html 이 /jobs/alert 로 불러 온다.
+   지켜보는 작업(메일 수집)이 없거나 아직 한 번도 돌지 않았으면 아무것도 보이지 않는다. #}
+{% if problems %}
+<a class="badge badge-job-fail" href="/jobs"
+   title="{% for h in problems %}{{ h.label }}: {{ h.state.label }}{% if not loop.last %} / {% endif %}{% endfor %}">
+  ⚠ 수집 {{ problems[0].state.label }}{% if problems | length > 1 %} {{ problems | length }}{% endif %}</a>
+{% elif healthy %}
+<a class="job-ok muted small" href="/jobs" title="메일 수집 기록 보기">수집 정상</a>
+{% endif %}
