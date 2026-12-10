@@ -79,6 +79,18 @@ def test_수집이_실패하면_분류하지_않는다() -> None:
     assert classify.runs == 0
 
 
+def test_수집·분류_끝에_자동_AI_정리_요약을_붙인다() -> None:
+    summaries = iter(["AI 정리 2통", ""])
+    [job] = mail_jobs(
+        lambda: cast(MailIngestService, FakeIngest()),
+        [("회사", 10)],
+        digest=lambda: next(summaries),
+    )
+
+    assert job.func() == "회사: 새 메일 3 · 중복 0 / AI 정리 2통"
+    assert job.func() == "회사: 새 메일 3 · 중복 0"  # 정리할 것이 없으면 덧붙이지 않음
+
+
 def test_메일_계정이_없으면_작업도_없다() -> None:
     assert default_jobs() == []
     assert default_jobs(mail=lambda: cast(MailIngestService, FakeIngest())) == []

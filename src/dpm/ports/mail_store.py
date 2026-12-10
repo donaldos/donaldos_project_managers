@@ -13,7 +13,7 @@ from dpm.domain.classification import (
     ThreadClassification,
 )
 from dpm.domain.mail_digest import MailDigest
-from dpm.domain.mail_handling import MailHandling
+from dpm.domain.mail_handling import HandlingStatus, MailHandling
 from dpm.domain.mail_query import MailFilter, ThreadSummary
 from dpm.domain.mail_store import Mail, MailAccountState, MailThread
 
@@ -42,6 +42,20 @@ class MailRepository(Protocol):
         ...
 
     def count(self) -> int: ...
+
+    def open_mails(
+        self, *, limit: int, mail_id: str | None = None
+    ) -> list[tuple[Mail, HandlingStatus]]:
+        """처리함 (ADR 0016): 업무 스레드의 받은 메일 중 응답 대기·검토 중인 것과 그 상태.
+
+        응답 대기 먼저, 그 안에서 최근 메일부터.
+        mail_id 를 주면 그 메일만 (처리함에 없으면 빈 목록).
+        """
+        ...
+
+    def count_open(self) -> int:
+        """처리함에 있는 메일 수."""
+        ...
 
     def find_threads(
         self, filter: MailFilter, *, since: datetime | None, limit: int

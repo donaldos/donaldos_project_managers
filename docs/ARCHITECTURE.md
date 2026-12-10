@@ -98,13 +98,16 @@ domain → (아무것도 의존하지 않음)
 
 **메일 수집** (worker, 계정별 N분)
 ```
-MailSource.fetch(cursor, not_before) → 헤더(RawMail) → 중복 제거·스레드 묶기
- → LLMClient 요약(캐시·상한) → mails 저장
+MailSource.fetch(cursor, not_before) → 헤더(RawMail) → 중복 제거·스레드 묶기 → mails 저장
  → 규칙 분류(바뀐 스레드만) → thread_/mail_classifications (ADR 0010)
- → 미분류·저신뢰 → suggestions(classify)
- → 할 일 → suggestions(todo) / 이슈 신호 → suggestions(issue)
+ → [digest_auto] 처리함의 정리 안 된 메일 N통 → LLMClient 정리(캐시·하루 예산) → mail_digests
+     → 할 일 후보 → suggestions(todo) (ADR 0014·0015·0016)
+ → (예정) 미분류·저신뢰 → suggestions(classify) / 이슈 신호 → suggestions(issue)
  → job_runs 기록
 ```
+
+**메일 처리함** (ADR 0016): `/inbox` 는 업무 스레드의 받은 메일 중 응답 대기·검토 중을 카드로 모은다(새 테이블 없음).
+카드 한 장에서 정리 읽기 → 할 일 등록(제안 승인) → 처리 기록(완료면 빠짐)·프로젝트 지정(업무 아님이면 빠짐).
 
 **AI 제안함** (ADR 0003): 모든 AI 결과는 `suggestions`로만 들어온다. 사람이 승인·수정·무시하면 해당 서비스(issues/todos/…)가 실제 레코드를 만든다. 승인·무시 기록은 분류 평가 정답셋으로 쓴다.
 

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}처리함{% endblock %}
+
+{% block content %}
+<section class="page-head row">
+  <div>
+    <h1>처리함 <span class="muted">{{ total }}</span></h1>
+    <p class="muted">처리할 업무 메일 · 응답 대기 먼저, 최근 것부터 · 카드에서 AI 정리를 보고 할 일을 등록한 뒤 <strong>완료</strong>하면 빠집니다.
+      <strong>검토 중</strong>으로 두면 아래로 내려갑니다.</p>
+  </div>
+  <p class="muted small inbox-budget" title="하루 예산은 설정 [ai] daily_budget_usd">
+    오늘 AI 비용 ${{ "%.2f" | format(spent) }} / ${{ "%.2f" | format(budget) }}<br>
+    자동 정리 {{ "켜짐" if auto else "꺼짐" }}</p>
+</section>
+
+{% if cards %}
+<div class="inbox-list">
+  {% for c in cards %}{% include "inbox/_card.html" %}{% endfor %}
+</div>
+{% if total > cards | length %}
+<p class="muted">처리함에 {{ total - cards | length }}통이 더 있습니다 — 위의 카드를 처리하고 새로고침하면 이어서 보입니다.</p>
+{% endif %}
+{% else %}
+<section class="empty">
+  <h2>처리할 메일이 없습니다 🎉</h2>
+  <p class="muted">업무로 분류된 받은 메일 중 응답 대기·검토 중인 것이 여기에 모입니다. 프로젝트가 정해지지 않은 메일은 <a href="/mails/unclassified">미분류함</a>도 확인하세요.</p>
+</section>
+{% endif %}
+{% endblock %}

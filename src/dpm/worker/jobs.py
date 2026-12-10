@@ -24,11 +24,13 @@ def mail_jobs(
     accounts: Sequence[tuple[str, int]],
     *,
     classify: Callable[[], MailClassifyService] | None = None,
+    digest: Callable[[], str] | None = None,
 ) -> list[JobSpec]:
     """메일 계정마다 작업 하나. accounts = [(계정 이름, 수집 주기 분)].
 
-    job_runs 의 job 이름은 'mail_ingest:<계정>'. 수집이 끝나면 바뀐 스레드를 규칙 분류한다
-    (ADR 0010 — 규칙을 고친 것도 이때 반영된다).
+    job_runs 의 job 이름은 'mail_ingest:<계정>'. 수집이 끝나면 바뀐 스레드를 규칙 분류하고
+    (ADR 0010 — 규칙을 고친 것도 이때 반영된다), digest 가 있으면 처리함의 새 메일을
+    자동 정리한다 (ADR 0016 — 분류가 끝나야 업무 메일인지 안다).
     """
 
     def job(account: str) -> Callable[[], str]:
@@ -36,9 +38,12 @@ def mail_jobs(
             [report] = ingest().run(account)
             if not report.ok:
                 raise MailIngestFailed(report.summary())
-            if classify is None:
-                return report.summary()
-            return f"{report.summary()} / {classify().run().summary()}"
+            parts = [report.summary()]
+            if classify is not None:
+                parts.append(classify().run().summary())
+            if digest is not None and (done := digest()):
+                parts.append(done)
+            return " / ".join(parts)
 
         return run
 
@@ -53,8 +58,9 @@ def default_jobs(
     mail: Callable[[], MailIngestService] | None = None,
     accounts: Sequence[tuple[str, int]] = (),
     classify: Callable[[], MailClassifyService] | None = None,
+    digest: Callable[[], str] | None = None,
 ) -> list[JobSpec]:
     jobs: list[JobSpec] = []
     if mail is not None:
-        jobs += mail_jobs(mail, accounts, classify=classify)
+        jobs += mail_jobs(mail, accounts, classify=classify, digest=digest)
     return jobs

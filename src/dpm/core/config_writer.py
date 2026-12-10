@@ -117,6 +117,7 @@ def render_config(answers: InitAnswers) -> str:
         f"model_digest = {toml_str(AIConfig().model_digest)}   # 받은 메일 정리",
         "send_body = false            # true 면 메일 본문도 AI 로 보낸다 (기본: 제목·메타데이터만)",
         "daily_budget_usd = 1.0       # 하루 AI 비용 상한(달러, 추정)",
+        "digest_auto = false          # true 면 수집할 때 처리함의 새 업무 메일을 자동 정리",
         "",
         "[calendar]",
         "enabled = false",

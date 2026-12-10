@@ -69,6 +69,8 @@ model_fast = "claude-haiku-5-5"
 model_digest = "claude-sonnet-5-5"   # 받은 메일 정리(요약·요청사항·대응방안·할 일 후보), ADR 0014
 send_body = false            # true 면 메일 본문도 AI 로 보낸다 (기본: 제목·메타데이터만, ADR 0008)
 daily_budget_usd = 1.0       # 하루(0시부터) AI 비용 상한(달러, 추정치). 넘으면 그날은 부르지 않음
+digest_auto = false          # true 면 메일을 수집할 때 처리함의 새 업무 메일을 자동 정리 (ADR 0016)
+digest_auto_max = 10         # 수집 한 번에 자동 정리할 최대 메일 수 (한 통 약 0.015달러)
 # API 키는 keyring 에: `dpm secret set anthropic`
 # 계정별로 AI 정리를 막으려면 그 [[mail.accounts]] 에 ai = false (예: 보안 확인 전 회사 계정)
 

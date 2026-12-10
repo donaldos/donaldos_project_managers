@@ -11,11 +11,12 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable, Collection
 from datetime import datetime, tzinfo
 
-from dpm.core.errors import NotFoundError
+from dpm.core.errors import AIError, MailSourceError, NotFoundError
 from dpm.domain.ai_usage import AiUsage
 from dpm.domain.errors import InvalidStateError
 from dpm.domain.mail_digest import (
@@ -39,6 +40,13 @@ log = logging.getLogger(__name__)
 
 MAX_TOKENS = 16_000
 EFFORT: Effort = "medium"  # 상대 날짜 계산·요청 구분에 생각이 조금 필요하다
+AUTO_SCAN = 50  # 자동 정리할 메일을 찾을 때 살펴보는 처리함 메일 수 (최근 것부터)
+AUTO_SKIP_KEY = "digest_auto_skip"  # app_meta: 형식 오류로 자동 정리를 그만둔 메일 id 목록
+AUTO_SKIP_MAX = 200
+
+
+class BudgetExceededError(InvalidStateError):
+    """오늘 AI 예산을 다 썼다."""
 
 
 class MailDigestService:
@@ -71,6 +79,10 @@ class MailDigestService:
     def sends_body(self) -> bool:
         return self._send_body
 
+    @property
+    def daily_budget(self) -> float:
+        return self._budget
+
     def blocked_reason(self, account: str) -> str | None:
         """이 계정 메일을 정리할 수 없는 이유 (할 수 있으면 None). 화면에서 버튼 대신 보여 준다."""
         if self._llm is None:
@@ -102,7 +114,7 @@ class MailDigestService:
                 return old, mail.thread_id
             spent = uow.ai_usage.cost_since(self._day_start())
         if spent >= self._budget:
-            raise InvalidStateError(
+            raise BudgetExceededError(
                 f"오늘 AI 예산({self._budget:.2f}달러)을 다 썼습니다 (추정 {spent:.2f}달러). "
                 "내일 다시 하거나 설정 [ai] daily_budget_usd 를 늘리세요"
             )
@@ -150,6 +162,61 @@ class MailDigestService:
             },
         )
         return digest, mail.thread_id
+
+    def auto(self, *, limit: int) -> str:
+        """처리함의 정리 안 된 메일을 최근 것부터 limit 통까지 정리한다 (수집 작업 끝에, ADR 0016).
+
+        - 예산을 넘거나 API 오류(키·한도)가 나면 그 자리에서 멈춘다 — 다음 수집 때 다시.
+        - 응답 형식이 틀려 실패한 메일은 기억해 두고 다시 자동으로 하지 않는다
+          (비용이 계속 나가므로).
+          화면의 버튼으로는 언제든 다시 할 수 있다.
+        - 원문을 못 읽은 메일은 건너뛴다. 결과는 작업 기록에 남길 한 줄 요약.
+        """
+        if self._llm is None:
+            return ""
+        with self._uow_factory() as uow:
+            skip = set(json.loads(uow.meta.get(AUTO_SKIP_KEY) or "[]"))
+            todo = [
+                m.id
+                for m, _ in uow.mails.open_mails(limit=AUTO_SCAN)
+                if m.account in self._ai_accounts
+                and m.id not in skip
+                and uow.digests.get(m.id) is None
+            ][:limit]
+        done, failed, stop = 0, [], ""
+        for mail_id in todo:
+            try:
+                self.digest(mail_id)
+                done += 1
+            except BudgetExceededError:
+                stop = "오늘 예산을 다 씀"
+                break
+            except AIError as exc:
+                stop = str(exc)
+                break
+            except DigestError:
+                failed.append(mail_id)
+            except MailSourceError as exc:
+                log.warning(
+                    "자동 정리: 원문을 못 읽음", extra={"mail_id": mail_id, "error": str(exc)}
+                )
+        if failed:
+            self._remember_skip(failed)
+        if not todo:
+            return ""
+        parts = [f"AI 정리 {done}통"]
+        if failed:
+            parts.append(f"형식 오류 {len(failed)}통")
+        if stop:
+            parts.append(f"멈춤: {stop}")
+        return " · ".join(parts)
+
+    def _remember_skip(self, mail_ids: list[str]) -> None:
+        with self._uow_factory() as uow:
+            skip = json.loads(uow.meta.get(AUTO_SKIP_KEY) or "[]")
+            skip = (skip + mail_ids)[-AUTO_SKIP_MAX:]
+            uow.meta.set(AUTO_SKIP_KEY, json.dumps(skip))
+            uow.commit()
 
     def spent_today(self) -> float:
         with self._uow_factory() as uow:

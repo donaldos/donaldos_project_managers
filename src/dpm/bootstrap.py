@@ -8,6 +8,7 @@ adapters 를 생성하는 곳은 이 모듈 하나뿐이다 (docs/ARCHITECTURE.m
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
@@ -69,6 +70,7 @@ from dpm.services.doctor import (
     SecretsCheck,
     SkippedCheck,
 )
+from dpm.services.inbox import InboxService
 from dpm.services.jobs import JobRecorder, JobStatusService, WatchedJob
 from dpm.services.mail_classify import MailClassifyService
 from dpm.services.mail_digest import MailDigestService
@@ -304,6 +306,9 @@ class Container:
     def suggestions(self) -> SuggestionService:
         return SuggestionService(self.uow_factory(), self.clock())
 
+    def inbox(self) -> InboxService:
+        return InboxService(self.uow_factory())
+
     def mail_sources(self) -> list[MailSource]:
         """설정의 메일 계정 중 수집할 수 있는 것 — eml_dir (ADR 0009)·imap (ADR 0011)."""
         sources: list[MailSource] = []
@@ -435,8 +440,28 @@ class Container:
 
     def scheduler(self) -> JobScheduler:
         accounts = self._scheduled_mail_accounts()
-        jobs = default_jobs(mail=self.mail_ingest, accounts=accounts, classify=self.mail_classify)
+        jobs = default_jobs(
+            mail=self.mail_ingest,
+            accounts=accounts,
+            classify=self.mail_classify,
+            digest=self._auto_digest() if self.settings().ai.digest_auto else None,
+        )
         return JobScheduler(APSchedulerAdapter(), self.job_recorder, jobs)
+
+    def _auto_digest(self) -> Callable[[], str]:
+        """수집 끝의 자동 정리 (ADR 0016) — 계정이 여럿이어도 한 번에 한 작업만 돌게 잠근다."""
+        lock = threading.Lock()
+        limit = self.settings().ai.digest_auto_max
+
+        def run() -> str:
+            if not lock.acquire(blocking=False):
+                return ""  # 다른 계정 수집이 정리하는 중
+            try:
+                return self.mail_digest().auto(limit=limit)
+            finally:
+                lock.release()
+
+        return run
 
     # ------------------------------------------------------------ 웹
 

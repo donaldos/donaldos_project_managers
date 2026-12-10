@@ -23,6 +23,7 @@ from dpm.core.errors import NotFoundError
 from dpm.services.audit import AuditService
 from dpm.services.calendar import CalendarService
 from dpm.services.contacts import ContactService
+from dpm.services.inbox import InboxService
 from dpm.services.jobs import JobStatusService
 from dpm.services.mail_classify import MailClassifyService
 from dpm.services.mail_digest import MailDigestService
@@ -42,6 +43,7 @@ from dpm.web.routers import (
     contacts,
     health,
     history,
+    inbox,
     jobs,
     mails,
     members,
@@ -96,6 +98,8 @@ class WebServices(Protocol):
     def todos(self) -> TodoService: ...
 
     def suggestions(self) -> SuggestionService: ...
+
+    def inbox(self) -> InboxService: ...
 
 
 class Lifecycle(Protocol):
@@ -186,5 +190,6 @@ def create_app(services: WebServices, *, lifecycle: Sequence[Lifecycle] = ()) ->
     app.include_router(mails.router)
     app.include_router(jobs.router)
     app.include_router(todos.router)
+    app.include_router(inbox.router)
     app.add_exception_handler(NotFoundError, _not_found)
     return app

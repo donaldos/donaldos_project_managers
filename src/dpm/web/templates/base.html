@@ -17,6 +17,7 @@
       {% for key, href, label in [
         ("dashboard", "/", "대시보드"),
         ("projects", "/projects", "프로젝트"),
+        ("inbox", "/inbox", "처리함"),
         ("mails", "/mails", "메일"),
         ("todos", "/todos", "할 일"),
         ("suggestions", "/suggestions", "AI 제안함"),
@@ -26,7 +27,7 @@
         ("transfer", "/transfer", "내보내기·가져오기"),
       ] %}
       <a href="{{ href }}" {% if page == key %}aria-current="page"{% endif %}>{{ label }}
-        {%- if key == "suggestions" %} <span hx-get="/suggestions/badge" hx-trigger="load, every 60s" hx-swap="innerHTML"></span>{% endif %}</a>
+        {%- if key in ("suggestions", "inbox") %} <span hx-get="/{{ key }}/badge" hx-trigger="load, every 60s" hx-swap="innerHTML"></span>{% endif %}</a>
       {% endfor %}
     </nav>
     {# 메일 수집 실패 배지 (2-9) — 1분마다 다시 확인 #}

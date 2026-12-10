@@ -140,6 +140,9 @@ class AIConfig(_Section):
     # 하루(이 PC 시간대 0시부터) AI 비용 상한(달러, 추정치). 넘으면 그날은 부르지 않는다.
     # 0 = AI 호출 안 함
     daily_budget_usd: float = Field(default=1.0, ge=0)
+    # 메일을 수집할 때 처리함의 정리 안 된 메일을 자동으로 정리 (한 번에 몇 통까지) — ADR 0016
+    digest_auto: bool = False
+    digest_auto_max: int = Field(default=10, ge=1, le=50)
 
 
 class CalendarSourceConfig(_Section):

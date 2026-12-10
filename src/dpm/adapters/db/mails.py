@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, String, and_, cast, exists, func, or_, select
+from sqlalchemy import ColumnElement, String, and_, case, cast, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from dpm.adapters.db.classifications import thread_classification
@@ -104,6 +104,23 @@ class SqlMailRepository:
 
     def count(self) -> int:
         return int(self._s.scalar(select(func.count()).select_from(MailRow)) or 0)
+
+    def open_mails(
+        self, *, limit: int, mail_id: str | None = None
+    ) -> list[tuple[Mail, HandlingStatus]]:
+        """처리함: 업무 스레드의 받은 메일 중 응답 대기·검토 중. 응답 대기 먼저, 최근 메일부터."""
+        state = _open_state()
+        stmt = _open_select(select(MailRow, state))
+        if mail_id is not None:
+            stmt = stmt.where(MailRow.id == mail_id)
+        stmt = stmt.order_by(
+            (state == HandlingStatus.REVIEWING.value), _at().desc(), MailRow.id
+        ).limit(limit)
+        # 상태는 _open_select 의 조건 때문에 늘 waiting/reviewing 이다
+        return [(_mail(r), HandlingStatus(str(s))) for r, s in self._s.execute(stmt)]
+
+    def count_open(self) -> int:
+        return int(self._s.scalar(_open_select(select(func.count(MailRow.id)))) or 0)
 
     def find_threads(
         self, filter: MailFilter, *, since: datetime | None, limit: int
@@ -264,6 +281,46 @@ def _has_status(status: HandlingStatus) -> ColumnElement[bool]:
             m.deleted_at.is_(None),
             m.direction == MailDirection.IN.value,
             state,
+        )
+    )
+
+
+def _replied_after(m: Any) -> ColumnElement[bool]:
+    """메일 m 뒤에 같은 스레드에서 내가 보낸 메일이 있는지."""
+    o = aliased(MailRow)
+    m_at = func.coalesce(m.sent_at, m.fetched_at)
+    o_at = func.coalesce(o.sent_at, o.fetched_at)
+    return exists().where(
+        o.thread_id == m.thread_id,
+        o.deleted_at.is_(None),
+        o.direction == MailDirection.OUT.value,
+        or_(o_at > m_at, and_(o_at == m_at, o.id > m.id)),
+    )
+
+
+def _open_state() -> ColumnElement[str | None]:
+    """받은 메일의 지금 상태 (domain.mail_handling.mail_statuses 와 같은 규칙) — 답했으면 NULL."""
+    h = MailHandlingRow
+    return case(
+        (h.status.is_not(None), h.status),
+        (~_replied_after(MailRow), HandlingStatus.WAITING.value),
+        else_=None,
+    )
+
+
+def _open_select[T: Any](stmt: T) -> T:
+    """처리함 조건: 업무 스레드 · 받은 메일 · 지우지 않음 · 응답 대기나 검토 중."""
+    h, tc = MailHandlingRow, ThreadClassificationRow
+    open_ = (HandlingStatus.WAITING.value, HandlingStatus.REVIEWING.value)
+    return (  # type: ignore[no-any-return]
+        stmt.select_from(MailRow)
+        .join(tc, tc.thread_id == MailRow.thread_id)
+        .outerjoin(h, h.mail_id == MailRow.id)
+        .where(
+            tc.category == MailCategory.WORK.value,
+            MailRow.direction == MailDirection.IN.value,
+            MailRow.deleted_at.is_(None),
+            _open_state().in_(open_),
         )
     )
 

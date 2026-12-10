@@ -1,0 +1,105 @@
+{# 처리함 카드 한 장 (ADR 0016). c: InboxCard. 버튼은 이 카드를 다시 그리거나(outerHTML) 지운다. #}
+{% set m = c.mail %}{% set d = c.digest %}
+{% set to_card = 'hx-target="#card-' ~ m.id ~ '" hx-swap="outerHTML"' %}
+<article class="inbox-card inbox-{{ c.status.value }}" id="card-{{ m.id }}">
+  <header class="inbox-head">
+    <span class="badge badge-{{ c.status.value }}">{{ c.status.label }}</span>
+    <a class="inbox-subject" href="/mails/threads/{{ m.thread_id }}#mail-{{ m.id }}">{{ m.subject or "(제목 없음)" }}</a>
+    <span class="muted small">{% if m.sender %}{{ m.sender.name or m.sender.email }}{% endif %} · {{ m.at | local_dt }}
+      {% if m.attachments | rejectattr("inline") | list %} · 📎{% endif %}</span>
+    <form class="inbox-project" hx-post="/inbox/{{ m.id }}/project" hx-trigger="change" {{ to_card | safe }}>
+      <label class="visually-hidden" for="proj-{{ m.id }}">프로젝트</label>
+      <select id="proj-{{ m.id }}" name="project" title="이 메일 스레드의 프로젝트">
+        {% if not c.project_id %}<option value="-" selected disabled>(프로젝트 미지정)</option>{% endif %}
+        {% for p in projects %}<option value="{{ p.id }}" {% if c.project_id == p.id %}selected{% endif %}>{{ p.code }} · {{ p.name }}</option>{% endfor %}
+        <option value="">업무 아님 — 처리함에서 빼기</option>
+      </select>
+    </form>
+  </header>
+
+  {% if d %}
+  <section class="inbox-digest">
+    <p class="inbox-headline"><span class="badge badge-ai">AI</span> <strong>{{ d.headline }}</strong></p>
+    {% if d.summary %}<p class="digest-summary">{{ d.summary }}</p>{% endif %}
+    {% if d.requests %}
+    <p class="inbox-label">요청</p>
+    <ul class="digest-list">{% for r in d.requests %}<li>{% if r.who %}<strong>{{ r.who }}</strong> — {% endif %}{{ r.what }}{% if r.due %} <span class="badge badge-due">~{{ r.due.isoformat() }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if d.responses %}
+    <p class="inbox-label">대응방안</p>
+    <ol class="digest-list">{% for x in d.responses %}<li>{{ x }}</li>{% endfor %}</ol>
+    {% endif %}
+    {% if d.cautions %}
+    <p class="inbox-label">유의</p>
+    <ul class="digest-list">{% for x in d.cautions %}<li>{{ x }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+  {% elif blocked.get(m.account) %}
+  <p class="hint">{{ blocked.get(m.account) }}</p>
+  {% else %}
+  <form class="digest-form" hx-post="/inbox/{{ m.id }}/digest" {{ to_card | safe }} hx-disabled-elt="find button">
+    <button type="submit" class="btn btn-small">AI 정리</button>
+    <span class="htmx-indicator muted small">Claude 가 정리하는 중… (보통 10~30초)</span>
+    <span class="muted small">아직 정리 전 — 자동 정리를 켜 두면 수집할 때 미리 정리됩니다</span>
+  </form>
+  {% endif %}
+
+  {% if c.pending or c.decided %}
+  <section class="inbox-todos">
+    <p class="inbox-label">할 일 후보</p>
+    <ul class="plain">
+      {% for s in c.pending %}
+      <li id="isg-{{ s.id }}">
+        <form class="inbox-todo" hx-post="/suggestions/{{ s.id }}/accept" hx-target="#isg-{{ s.id }}" hx-swap="innerHTML">
+          <select name="owner" aria-label="담당">
+            {% for o in owners %}<option value="{{ o.value }}" {% if s.payload.owner == o.value or (s.payload.owner not in ("me", "other") and o.value == "me") %}selected{% endif %}>{{ o.label }}</option>{% endfor %}
+          </select>
+          <input name="title" value="{{ s.payload.text }}" required maxlength="200" aria-label="할 일">
+          <input name="due" type="date" value="{{ s.payload.due }}" aria-label="기한">
+          <input type="hidden" name="project_id" value="{{ c.project_id or '' }}">
+          <input type="hidden" name="priority" value="medium">
+          <button type="submit" class="btn btn-primary btn-small">등록</button>
+          <button type="button" class="btn btn-small btn-quiet" hx-post="/suggestions/{{ s.id }}/dismiss"
+                  hx-target="#isg-{{ s.id }}" hx-swap="innerHTML">무시</button>
+        </form>
+        <div id="sg-error-{{ s.id }}" class="digest-error" aria-live="polite"></div>
+      </li>
+      {% endfor %}
+      {% for s in c.decided %}
+      <li class="muted small"><span class="badge badge-sg-{{ s.status.value }}">{{ s.status.label }}</span>
+        {% if s.result_id %}<a href="/todos/{{ s.result_id }}">{{ s.payload.text }}</a>{% else %}{{ s.payload.text }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <details class="inbox-body" hx-get="/mails/{{ m.id }}/body" hx-trigger="toggle once" hx-target="find .mail-body-slot">
+    <summary>본문 보기</summary>
+    <div class="mail-body-slot"><p class="muted small">본문 읽는 중…</p></div>
+  </details>
+
+  <footer class="inbox-actions">
+    {% if c.handling and c.handling.note %}<p class="muted small">메모: {{ c.handling.note }}</p>{% endif %}
+    {% if c.status.value == "waiting" %}
+    <form hx-post="/inbox/{{ m.id }}/handling" {{ to_card | safe }}>
+      <input type="hidden" name="status" value="reviewing">
+      <button type="submit" class="btn btn-small" title="나중에 다시 — 카드가 아래로 내려갑니다">검토 중 (나중에)</button>
+    </form>
+    {% endif %}
+    <details class="inbox-done">
+      <summary class="btn btn-small btn-primary">완료…</summary>
+      <form class="inbox-done-form" hx-post="/inbox/{{ m.id }}/handling" {{ to_card | safe }}>
+        <input type="hidden" name="status" value="done">
+        <fieldset class="choices">
+          <legend class="visually-hidden">완료 방법</legend>
+          {% for x in methods %}
+          <label class="check"><input type="radio" name="method" value="{{ x.value }}" required> {{ x.label }}</label>
+          {% endfor %}
+        </fieldset>
+        <input name="note" maxlength="{{ note_max }}" placeholder="메모 (기타면 꼭)" aria-label="메모">
+        <button type="submit" class="btn btn-primary btn-small">완료 기록</button>
+      </form>
+    </details>
+  </footer>
+  <div id="card-error-{{ m.id }}" class="digest-error" aria-live="polite"></div>
+</article>

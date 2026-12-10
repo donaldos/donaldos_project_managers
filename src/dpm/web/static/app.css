@@ -272,6 +272,10 @@ details[open] > summary > .when-closed { display: none; }
 /* 할 일 (4-1) · AI 제안함 (4-2) */
 .todo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem .8rem; align-items: end; max-width: none; }
 .todo-grid .field-wide { grid-column: 1 / -1; }
+/* 칸 안의 입력이 긴 글(프로젝트 이름)에 맞춰 늘어나 옆 칸을 덮지 않게 */
+.todo-grid > * { min-width: 0; }
+.todo-grid input, .todo-grid select, .todo-grid textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.todo-grid select { text-overflow: ellipsis; }
 .todo-add { margin-bottom: 1rem; }
 .todo-add > summary { list-style: none; display: inline-block; cursor: pointer; margin-bottom: .6rem; }
 .todo-add > summary::-webkit-details-marker { display: none; }
@@ -285,8 +289,34 @@ details[open] > summary > .when-closed { display: none; }
 .suggestion { padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .suggestion-src { margin: 0 0 .2rem; display: flex; gap: .4rem; align-items: baseline; flex-wrap: wrap; }
 .suggestion-form { padding: .6rem 0 0; border: 0; background: none; }
-.suggestion-actions { display: flex; gap: .4rem; }
+.suggestion-actions { display: flex; gap: .4rem; align-items: center; padding-bottom: .2rem; }
 .suggestion-done { margin: 0; }
 .badge-sg-pending { color: var(--muted); border: 1px solid var(--line); }
 .badge-sg-accepted, .badge-sg-edited { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
 .badge-sg-dismissed { color: var(--muted); text-decoration: line-through; }
+
+/* 메일 처리함 (ADR 0016) — 카드 한 장 = 받은 업무 메일 한 통 */
+.inbox-list { display: flex; flex-direction: column; gap: 1rem; }
+.inbox-budget { text-align: right; margin: 0; }
+.inbox-card { padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.inbox-reviewing { opacity: .85; border-style: dashed; }
+.inbox-head { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+.inbox-subject { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.inbox-project { margin-left: auto; padding: 0; border: 0; background: none; }
+.inbox-project select { max-width: 16rem; text-overflow: ellipsis; }
+.inbox-digest { margin: .6rem 0; padding: .6rem .8rem; border-radius: var(--radius); background: var(--accent-soft); }
+.inbox-headline { margin: 0 0 .3rem; }
+.inbox-label { margin: .5rem 0 .15rem; font-size: .85rem; font-weight: 600; color: var(--muted); }
+.inbox-todos { margin: .4rem 0; }
+.inbox-todos li { margin: .3rem 0; }
+.inbox-todo { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; padding: 0; border: 0; background: none; max-width: none; }
+.inbox-todo input[name="title"] { flex: 1 1 16rem; min-width: 0; }
+.inbox-body summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+.inbox-actions { display: flex; gap: .5rem; align-items: flex-start; flex-wrap: wrap; margin-top: .6rem;
+  padding-top: .5rem; border-top: 1px dashed var(--line); }
+.inbox-actions > p { flex-basis: 100%; margin: 0; }
+.inbox-done > summary { list-style: none; display: inline-block; cursor: pointer; }
+.inbox-done > summary::-webkit-details-marker { display: none; }
+.inbox-done-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .4rem; padding: 0; border: 0; background: none; max-width: none; }
+.inbox-done-form .choices { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .3rem .8rem; }
+.inbox-done-form input[name="note"] { flex: 1 1 14rem; min-width: 0; }
