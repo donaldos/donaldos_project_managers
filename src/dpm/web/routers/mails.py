@@ -110,6 +110,7 @@ def thread_detail(request: Request, thread_id: str) -> HTMLResponse:
             "digests": digest.of_thread(thread_id),
             "digest_blocked": {a: digest.blocked_reason(a) for a in accounts},
             "sends_body": digest.sends_body,
+            "todo_suggestions": services(request).suggestions().of_thread(thread_id),
         },
     )
 
@@ -122,15 +123,16 @@ def make_digest(request: Request, mail_id: str, form: FormData) -> Response:
     """받은 메일 한 통을 Claude 로 정리하고 그 자리(정리 블록)를 바꾼다. force = 다시 정리."""
     svc = services(request).mail_digest()
     try:
-        digest, _ = svc.digest(mail_id, force=form.get("force") == "1")
+        digest, thread_id = svc.digest(mail_id, force=form.get("force") == "1")
         mail = services(request).mail_query().mail(mail_id)
     except (DomainError, DpmError) as exc:
         # 버튼 바로 옆에 — 이전 정리 결과는 그대로 둔다
         return flash(request, str(exc), target=f"#digest-error-{mail_id}")
+    sg = services(request).suggestions().of_thread(thread_id).get(mail_id)
     return render(
         request,
         "mails/_digest.html",
-        {"m": mail, "d": digest, "blocked": None, "sends_body": svc.sends_body},
+        {"m": mail, "d": digest, "blocked": None, "sends_body": svc.sends_body, "sg": sg},
     )
 
 

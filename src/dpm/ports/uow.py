@@ -29,6 +29,7 @@ from dpm.ports.repositories import (
     ProjectRepository,
     ProjectTraitRepository,
 )
+from dpm.ports.todos import SuggestionRepository, TodoRepository
 
 
 class UnitOfWork(Protocol):
@@ -73,6 +74,12 @@ class UnitOfWork(Protocol):
 
     @property
     def ai_usage(self) -> AiUsageRepository: ...
+
+    @property
+    def todos(self) -> TodoRepository: ...
+
+    @property
+    def suggestions(self) -> SuggestionRepository: ...
 
     def __enter__(self) -> Self: ...
 

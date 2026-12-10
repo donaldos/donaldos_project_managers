@@ -268,3 +268,25 @@ details[open] > summary > .when-closed { display: none; }
 .badge-due { color: var(--danger); border: 1px solid currentColor; }
 .badge-owner-me { background: var(--accent); color: #fff; }
 .badge-owner-other, .badge-owner-unknown { color: var(--muted); border: 1px solid var(--line); }
+
+/* 할 일 (4-1) · AI 제안함 (4-2) */
+.todo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem .8rem; align-items: end; max-width: none; }
+.todo-grid .field-wide { grid-column: 1 / -1; }
+.todo-add { margin-bottom: 1rem; }
+.todo-add > summary { list-style: none; display: inline-block; cursor: pointer; margin-bottom: .6rem; }
+.todo-add > summary::-webkit-details-marker { display: none; }
+.todo-filter { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+.todos .todo-done td, .todos .todo-dropped td { color: var(--muted); }
+.todos .todo-done a, .todos .todo-dropped a { color: var(--muted); text-decoration: line-through; }
+.todo-overdue .todo-due { color: var(--danger); font-weight: 600; }
+.btn-quiet { color: var(--muted); }
+.badge-count { background: var(--danger); color: #fff; font-size: .72rem; padding: 0 .4rem; }
+.suggestions { gap: 1rem; }
+.suggestion { padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.suggestion-src { margin: 0 0 .2rem; display: flex; gap: .4rem; align-items: baseline; flex-wrap: wrap; }
+.suggestion-form { padding: .6rem 0 0; border: 0; background: none; }
+.suggestion-actions { display: flex; gap: .4rem; }
+.suggestion-done { margin: 0; }
+.badge-sg-pending { color: var(--muted); border: 1px solid var(--line); }
+.badge-sg-accepted, .badge-sg-edited { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
+.badge-sg-dismissed { color: var(--muted); text-decoration: line-through; }

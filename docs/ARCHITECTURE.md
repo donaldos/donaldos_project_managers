@@ -87,9 +87,9 @@ domain → (아무것도 의존하지 않음)
 | `issues` | id, project_id, title, body, severity, status, assignee_id, due, resolved_at | |
 | `issue_events` | issue_id, action, field, old, new, at | 변경 이력 |
 | `issue_mails` | issue_id, mail_id | 근거·타임라인 |
-| `todos` | id, project_id, title, source(mail/issue/manual), source_id, owner(me/other), contact_id, due, priority, status, sort | |
+| `todos` ✔ | id, title, owner(me/other), status(open/done/dropped), priority(high/medium/low), project_id(FK SET NULL), due, source(mail/manual), mail_id(FK SET NULL), note, created_at, updated_at, closed_at | 4-1 (ADR 0015) · 이력은 audit_log(`todo`) · 삭제 없음(취소) · 이슈 출처·정렬은 나중에 |
 | `schedules` | id, project_id, title, date, start/end, kind, done, gcal_event_id, gcal_hash | |
-| `suggestions` | id, kind(classify/issue/todo/schedule/contact), target, payload(JSON), evidence_mail_ids, confidence, status(pending/accepted/edited/dismissed), input_hash | AI 제안함 |
+| `suggestions` ✔ | id, kind(지금은 todo), mail_id(근거, FK CASCADE), key(UNIQUE — 종류+메일+내용 해시), payload(JSON), status(pending/accepted/edited/dismissed), created_at, decided_at, result_id | AI 제안함 (ADR 0003·0015) · 다시 정리하면 pending 만 바꿈 · 분류·이슈·일정·연락처는 kind 를 더해서 |
 | `job_runs` ✔ | id, job, started_at, finished_at, ok(실행 중 NULL), summary, error | 실패 화면 표시 |
 | `audit_log` ✔ | id, entity, entity_id, action, diff(JSON `{필드: [이전, 이후]}`), at | 모든 엔티티 공통 (7장) |
 | `app_meta` ✔ | key, value | `profile` 키 = 내 프로필 JSON(이름·내 주소들·서명, ADR 0006) |

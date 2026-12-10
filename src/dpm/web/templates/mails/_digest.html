@@ -1,4 +1,5 @@
-{# 받은 메일 AI 정리 (ADR 0014) — m: 메일, d: 정리(없으면 None), blocked: 정리할 수 없는 이유
+{# 받은 메일 AI 정리 (ADR 0014) — m: 메일, d: 정리(없으면 None), blocked: 정리할 수 없는 이유,
+   sg: 할 일 후보의 제안 {후보 글: 제안} (ADR 0015)
    버튼은 이 블록 전체를 새 결과로 바꾼다 (hx-swap outerHTML). 오류는 버튼 아래 #digest-error-{id} 로. #}
 <section class="digest" id="digest-{{ m.id }}" aria-label="AI 정리">
   {% if d %}
@@ -22,10 +23,12 @@
   </ol>
   {% endif %}
   {% if d.todos %}
-  <h4>할 일 후보 <span class="muted small">(Todo 로 만들지는 않음)</span></h4>
+  <h4>할 일 후보 <span class="muted small">— <a href="/suggestions">AI 제안함</a>에서 고쳐 등록하거나 무시</span></h4>
   <ul class="digest-list">
-    {% for t in d.todos %}
-    <li><span class="badge badge-owner-{{ t.owner.value }}">{{ t.owner.label }}</span> {{ t.text }}{% if t.due %} <span class="badge badge-due">~{{ t.due.isoformat() }}</span>{% endif %}</li>
+    {% for t in d.todos %}{% set s = (sg or {}).get(t.text) %}
+    <li><span class="badge badge-owner-{{ t.owner.value }}">{{ t.owner.label }}</span> {{ t.text }}{% if t.due %} <span class="badge badge-due">~{{ t.due.isoformat() }}</span>{% endif %}
+      {% if s and s.result_id %}<a class="badge badge-sg-{{ s.status.value }}" href="/todos/{{ s.result_id }}">{{ s.status.label }}</a>
+      {% elif s %}<span class="badge badge-sg-{{ s.status.value }}">{{ s.status.label }}</span>{% endif %}</li>
     {% endfor %}
   </ul>
   {% endif %}

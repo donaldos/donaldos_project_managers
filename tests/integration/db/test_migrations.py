@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from dpm.adapters.db.migrations import (
 from dpm.adapters.db.models import Base
 from dpm.core.clock import file_stamp
 from dpm.core.errors import MigrationError
+from dpm.domain.suggestions import SuggestionKind, suggestion_key
 from tests.fakes.clock import DEFAULT_STAMP, FixedClock
 
 APP_TABLES = {
@@ -46,6 +48,8 @@ APP_TABLES = {
     "mail_handling",
     "mail_digests",
     "ai_usage",
+    "todos",
+    "suggestions",
 }
 # 0008 이후에 생긴 테이블 (0007 로 내리면 사라짐)
 CLASSIFICATION_TABLES = {
@@ -55,6 +59,8 @@ CLASSIFICATION_TABLES = {
     "mail_handling",
     "mail_digests",
     "ai_usage",
+    "todos",
+    "suggestions",
 }
 
 
@@ -431,6 +437,53 @@ def test_0012_메일_정리는_메일을_지우면_함께_지워지고_되돌릴
 
     alembic(engine, "downgrade", "0011")
     assert {"mail_digests", "ai_usage"} & tables(engine) == set()
+
+
+def test_0013_저장된_정리의_할_일_후보를_제안으로_채운다(engine: Engine) -> None:
+    alembic(engine, "downgrade", "0012")
+    now = "'2026-12-09 01:00:00'"
+    data = (
+        '{"headline": "h", "todos": [{"owner": "me", "text": "견적  회신", "due": "2026-12-12"},'
+        ' {"owner": "other", "text": "견적 회신", "due": ""}, {"owner": "me", "text": " "}]}'
+    )
+    with engine.begin() as conn:
+        conn.execute(text(f"INSERT INTO mail_threads VALUES ('t1', 'k', {now}, {now}, 1)"))
+        insert_mail(conn, "a1", "t1", "in", now)
+        conn.execute(
+            text(f"INSERT INTO mail_digests VALUES ('a1', :d, 'm', '1', 'h', 1, {now})"),
+            {"d": data},
+        )
+
+    alembic(engine, "upgrade", "0013")
+    with engine.begin() as conn:
+        rows = conn.execute(text("SELECT kind, mail_id, key, payload, status FROM suggestions"))
+        [(kind, mail_id, key, payload, status)] = rows.all()  # 같은 글(공백 차이)·빈 글은 하나로
+    assert (kind, mail_id, status) == ("todo", "a1", "pending")
+    assert key == suggestion_key(SuggestionKind.TODO, "a1", "견적 회신")  # 도메인과 같은 열쇠
+    assert json.loads(payload) == {"text": "견적  회신", "owner": "me", "due": "2026-12-12"}
+
+    bad = [
+        "UPDATE suggestions SET status = 'maybe'",
+        f"INSERT INTO todos (id, title, owner, status, priority, source, note, created_at, "
+        f"updated_at) VALUES ('x', 't', 'boss', 'open', 'medium', 'manual', '', {now}, {now})",
+    ]
+    for sql in bad:
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(sql))
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO todos (id, title, owner, status, priority, source, mail_id, note, "
+                f"created_at, updated_at) VALUES ('d1', 't', 'me', 'open', 'medium', 'mail', 'a1', "
+                f"'', {now}, {now})"
+            )
+        )
+        conn.execute(text("DELETE FROM mails WHERE id = 'a1'"))
+        assert conn.execute(text("SELECT count(*) FROM suggestions")).scalar() == 0
+        assert conn.execute(text("SELECT mail_id FROM todos")).all() == [(None,)]  # 할 일은 남김
+
+    alembic(engine, "downgrade", "0012")
+    assert {"todos", "suggestions"} & tables(engine) == set()
 
 
 # ---------------------------------------------------------------- 스냅샷

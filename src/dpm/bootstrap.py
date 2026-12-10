@@ -81,6 +81,8 @@ from dpm.services.organizations import OrganizationService
 from dpm.services.profile import ProfileService
 from dpm.services.projects import ProjectService
 from dpm.services.secrets import SecretService
+from dpm.services.suggestions import SuggestionService
+from dpm.services.todos import TodoService
 from dpm.services.traits import ProjectTraitService
 from dpm.services.transfer import TransferService
 from dpm.web.app import Lifecycle, create_app
@@ -293,6 +295,14 @@ class Container:
             daily_budget_usd=ai.daily_budget_usd,
             tz=self.local_tz(),
         )
+
+    # ------------------------------------------------------------ Todo·제안함 (ADR 0015)
+
+    def todos(self) -> TodoService:
+        return TodoService(self.uow_factory(), self.clock(), tz=self.local_tz())
+
+    def suggestions(self) -> SuggestionService:
+        return SuggestionService(self.uow_factory(), self.clock())
 
     def mail_sources(self) -> list[MailSource]:
         """설정의 메일 계정 중 수집할 수 있는 것 — eml_dir (ADR 0009)·imap (ADR 0011)."""

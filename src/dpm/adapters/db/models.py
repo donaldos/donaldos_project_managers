@@ -31,6 +31,8 @@ from dpm.domain.mail_store import MailDirection
 from dpm.domain.members import ProjectRole
 from dpm.domain.organizations import OrgKind
 from dpm.domain.projects import Priority, ProjectStatus
+from dpm.domain.suggestions import SuggestionKind, SuggestionStatus
+from dpm.domain.todos import TodoOwner, TodoSource, TodoStatus
 from dpm.domain.traits import TraitKind
 
 # 제약 조건 이름을 고정해야 SQLite batch 마이그레이션에서 다시 찾을 수 있다
@@ -336,6 +338,59 @@ class AiUsageRow(Base):
     input_tokens: Mapped[int]
     output_tokens: Mapped[int]
     cost_usd: Mapped[float] = mapped_column(Float)
+
+
+class TodoRow(Base):
+    """Todo 한 건 (4-1, ADR 0015). mail_id = 출처 메일 (메일을 지우면 NULL). 이력은 audit_log."""
+
+    __tablename__ = "todos"
+    __table_args__ = (
+        CheckConstraint(_one_of("owner", [o.value for o in TodoOwner]), name="owner"),
+        CheckConstraint(_one_of("status", [s.value for s in TodoStatus]), name="status"),
+        CheckConstraint(_one_of("priority", [p.value for p in Priority]), name="priority"),
+        CheckConstraint(_one_of("source", [s.value for s in TodoSource]), name="source"),
+        Index(None, "status", "due"),
+    )
+
+    id: Mapped[str] = mapped_column(String(ID_LEN), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    owner: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(10))
+    priority: Mapped[str] = mapped_column(String(10))
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), index=True
+    )
+    due: Mapped[date | None] = mapped_column(Date)
+    source: Mapped[str] = mapped_column(String(10))
+    mail_id: Mapped[str | None] = mapped_column(
+        ForeignKey("mails.id", ondelete="SET NULL"), index=True
+    )
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class SuggestionRow(Base):
+    """AI 제안 한 건 (ADR 0003·0015). payload = 종류별 내용 JSON. key = 같은 제안 열쇠."""
+
+    __tablename__ = "suggestions"
+    __table_args__ = (
+        CheckConstraint(_one_of("kind", [k.value for k in SuggestionKind]), name="kind"),
+        CheckConstraint(_one_of("status", [s.value for s in SuggestionStatus]), name="status"),
+        UniqueConstraint("key"),
+        Index(None, "status", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(ID_LEN), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    mail_id: Mapped[str] = mapped_column(ForeignKey("mails.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(10))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    result_id: Mapped[str | None] = mapped_column(String(ID_LEN))
 
 
 class MailClassificationRow(Base):

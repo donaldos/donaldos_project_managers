@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "todos/_form.html" import todo_fields %}
+
+{% block title %}AI 제안함{% endblock %}
+
+{% block content %}
+<section class="page-head row">
+  <div>
+    <h1>AI 제안함</h1>
+    <p class="muted">AI 정리에서 나온 할 일 후보 · 고쳐서 <strong>등록</strong>하면 할 일 목록에 들어가고, 아니면 <strong>무시</strong> · 최근 것부터</p>
+  </div>
+  <a class="btn" href="/todos">할 일 목록</a>
+</section>
+
+{% if items %}
+<ul class="plain suggestions">
+  {% for it in items %}{% set s = it.suggestion %}{% set m = it.mail %}
+  <li class="suggestion" id="sg-{{ s.id }}">
+    <p class="suggestion-src">
+      <span class="badge badge-ai">AI</span>
+      <span class="badge badge-owner-{{ s.payload.owner }}">{{ {"me": "나", "other": "상대"}.get(s.payload.owner, "미정") }}</span>
+      <strong>{{ s.payload.text }}</strong>
+      {% if s.payload.due %}<span class="badge badge-due">~{{ s.payload.due }}</span>{% endif %}
+    </p>
+    <p class="muted small">근거: <a href="/mails/threads/{{ m.thread_id }}#mail-{{ m.id }}">{{ m.subject or "(제목 없음)" }}</a>
+      · {{ m.sender.name or m.sender.email if m.sender else "" }} · {{ m.at | local_dt }}</p>
+    <form class="form todo-grid suggestion-form" hx-post="/suggestions/{{ s.id }}/accept"
+          hx-target="#sg-{{ s.id }}" hx-swap="innerHTML">
+      {{ todo_fields("sg-" ~ s.id ~ "-", it.defaults, owners, priorities, projects, title_max, note_max) }}
+      <div class="suggestion-actions">
+        <button type="submit" class="btn btn-primary btn-small">등록</button>
+        <button type="button" class="btn btn-small btn-quiet" hx-post="/suggestions/{{ s.id }}/dismiss"
+                hx-target="#sg-{{ s.id }}" hx-swap="innerHTML">무시</button>
+      </div>
+    </form>
+    <div id="sg-error-{{ s.id }}" class="digest-error" aria-live="polite"></div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<section class="empty">
+  <h2>검토할 제안이 없습니다</h2>
+  <p class="muted">메일 스레드에서 받은 메일의 <strong>AI 정리</strong>를 누르면 할 일 후보가 여기에 들어옵니다.</p>
+</section>
+{% endif %}
+{% endblock %}

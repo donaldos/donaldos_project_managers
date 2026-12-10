@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "todos/_form.html" import todo_fields %}
+
+{% block title %}할 일{% endblock %}
+
+{% block content %}
+<section class="page-head row">
+  <div>
+    <h1>할 일</h1>
+    <p class="muted">내가 할 일과 상대가 할 일(기다리는 일) · 기한 빠른 순 · 기한이 지난 할 일은 빨간색</p>
+  </div>
+  <a class="btn" href="/suggestions">AI 제안함{% if pending %} <span class="badge badge-count">{{ pending }}</span>{% endif %}</a>
+</section>
+
+<details class="todo-add">
+  <summary class="btn">+ 직접 추가</summary>
+  <form class="form todo-grid" hx-post="/todos">
+    {{ todo_fields("new-", {"title": "", "owner": "me", "due": "", "priority": "medium", "project_id": flt.project_id or "", "note": ""},
+                   owners, priorities, projects, title_max, note_max) }}
+    <div><button type="submit" class="btn btn-primary">추가</button></div>
+  </form>
+</details>
+
+<form method="get" action="/todos" class="filter todo-filter">
+  <label for="todo-status">상태</label>
+  <select id="todo-status" name="status">
+    {% for s in statuses %}<option value="{{ s.value }}" {% if flt.status == s %}selected{% endif %}>{{ s.label }}</option>{% endfor %}
+    <option value="all" {% if flt.status is none %}selected{% endif %}>전체</option>
+  </select>
+  <label for="todo-owner">담당</label>
+  <select id="todo-owner" name="owner">
+    <option value="">전체</option>
+    {% for o in owners %}<option value="{{ o.value }}" {% if flt.owner == o %}selected{% endif %}>{{ o.label }}</option>{% endfor %}
+  </select>
+  <label for="todo-project">프로젝트</label>
+  <select id="todo-project" name="project">
+    <option value="">전체</option>
+    {% for pr in projects %}<option value="{{ pr.id }}" {% if flt.project_id == pr.id %}selected{% endif %}>{{ pr.code }} · {{ pr.name }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn">적용</button>
+</form>
+
+{% if items %}
+<table class="table todos">
+  <thead><tr><th></th><th>할 일</th><th>담당</th><th>기한</th><th>프로젝트</th><th>출처</th></tr></thead>
+  <tbody>
+  {% for v in items %}{% set t = v.todo %}
+    <tr class="todo-{{ t.status.value }}{{ ' todo-overdue' if t.overdue(today) }}" id="todo-{{ t.id }}">
+      <td class="nowrap">
+        {% if t.status.value == "open" %}
+        <button class="btn btn-small" hx-post="/todos/{{ t.id }}/status" hx-vals='{"status": "done"}' title="완료로">✓ 완료</button>
+        <button class="btn btn-small btn-quiet" hx-post="/todos/{{ t.id }}/status" hx-vals='{"status": "dropped"}' title="하지 않기로">취소</button>
+        {% else %}
+        <span class="badge">{{ t.status.label }}</span>
+        <button class="btn btn-small btn-quiet" hx-post="/todos/{{ t.id }}/status" hx-vals='{"status": "open"}'>다시 열기</button>
+        {% endif %}
+      </td>
+      <td>
+        <a href="/todos/{{ t.id }}">{{ t.title }}</a>
+        {% if t.priority.value == "high" %}<span class="badge badge-high">중요</span>{% endif %}
+        {% if t.note %}<div class="muted small">{{ t.note | truncate(80) }}</div>{% endif %}
+      </td>
+      <td><span class="badge badge-owner-{{ t.owner.value }}">{{ t.owner.label }}</span></td>
+      <td class="nowrap todo-due">{{ t.due.isoformat() if t.due else "—" }}{% if t.overdue(today) %} <span class="small">지연</span>{% endif %}</td>
+      <td>{{ names.get(t.project_id, "—") if t.project_id else "—" }}</td>
+      <td class="small">
+        {% if v.thread_id %}<a href="/mails/threads/{{ v.thread_id }}#mail-{{ t.mail_id }}" title="{{ v.mail_subject }}">메일</a>
+        {% else %}{{ t.source.label }}{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<section class="empty">
+  <h2>{% if flt.status and flt.status.value == "open" %}남은 할 일이 없습니다{% else %}조건에 맞는 할 일이 없습니다{% endif %}</h2>
+  <p class="muted">메일 스레드에서 <strong>AI 정리</strong>를 하면 할 일 후보가 <a href="/suggestions">AI 제안함</a>에 들어옵니다. 위의 '직접 추가'로 넣을 수도 있습니다.</p>
+</section>
+{% endif %}
+{% endblock %}

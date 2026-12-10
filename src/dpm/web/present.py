@@ -16,6 +16,7 @@ from dpm.domain.mail_handling import HandlingStatus, MailHandling, ResolutionMet
 from dpm.domain.members import ProjectMember, ProjectRole
 from dpm.domain.organizations import OrgKind
 from dpm.domain.projects import Priority, ProjectStatus
+from dpm.domain.todos import Todo, TodoOwner, TodoStatus
 from dpm.domain.traits import ProjectTraits, TraitKind
 
 EMPTY = "—"
@@ -24,6 +25,7 @@ LONG_TEXT = 80
 MEMBER_ENTITY = ProjectMember.AUDIT_ENTITY
 TRAITS_ENTITY = ProjectTraits.AUDIT_ENTITY
 HANDLING_ENTITY = MailHandling.AUDIT_ENTITY
+TODO_ENTITY = Todo.AUDIT_ENTITY
 ENTITY_LABELS = {
     "project": "프로젝트",
     "organization": "조직",
@@ -32,6 +34,7 @@ ENTITY_LABELS = {
     TRAITS_ENTITY: "프로젝트 특성",
     "profile": "내 프로필",
     HANDLING_ENTITY: "메일 처리",
+    TODO_ENTITY: "할 일",
 }
 ENTITY_URLS = {
     "project": "/projects/{id}",
@@ -41,6 +44,7 @@ ENTITY_URLS = {
     TRAITS_ENTITY: "/projects/{id}",
     "profile": "/profile",
     HANDLING_ENTITY: "/mails/{id}/thread",
+    TODO_ENTITY: "/todos/{id}",
 }
 
 FIELD_LABELS: dict[str, dict[str, str]] = {
@@ -67,6 +71,15 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
     },
     "profile": {"name": "이름", "emails": "내 메일 주소", "signature": "서명"},
     HANDLING_ENTITY: {"status": "상태", "method": "완료 방법", "note": "메모"},
+    TODO_ENTITY: {
+        "title": "할 일",
+        "owner": "담당",
+        "status": "상태",
+        "priority": "우선순위",
+        "project_id": "프로젝트",
+        "due": "기한",
+        "note": "메모",
+    },
     "contact": {
         "name": "이름",
         "emails": "이메일",
@@ -84,6 +97,8 @@ type _LabelEnum = (
     | type[OrgKind]
     | type[HandlingStatus]
     | type[ResolutionMethod]
+    | type[TodoStatus]
+    | type[TodoOwner]
 )
 _ENUMS: dict[str, _LabelEnum] = {
     "status": ProjectStatus,
@@ -93,6 +108,7 @@ _ENUMS: dict[str, _LabelEnum] = {
 # 엔티티마다 같은 필드 이름이 다른 뜻일 때 (예: 메일 처리의 status)
 _ENTITY_ENUMS: dict[str, dict[str, _LabelEnum]] = {
     HANDLING_ENTITY: {"status": HandlingStatus, "method": ResolutionMethod},
+    TODO_ENTITY: {"status": TodoStatus, "owner": TodoOwner, "priority": Priority},
 }
 
 
@@ -193,6 +209,8 @@ def _value(name: str, value: Any, org_names: Mapping[str, str], entity: str = ""
         return EMPTY
     if name == "org_id":
         return org_names.get(str(value), "(삭제된 조직)")
+    if name == "project_id":
+        return org_names.get(str(value), "(삭제된 프로젝트)")
     enum = _ENTITY_ENUMS.get(entity, _ENUMS).get(name)
     if enum is not None:
         try:

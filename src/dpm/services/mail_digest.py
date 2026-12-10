@@ -1,6 +1,7 @@
 """받은 메일 AI 정리 (ADR 0014) — 요약·요청사항·대응방안·할 일 후보·유의 사항.
 
-- 사람이 버튼을 눌렀을 때만 부른다. 결과는 보여 주기만 한다 (원칙 2).
+- 사람이 버튼을 눌렀을 때만 부른다. 결과는 보여 주기만 하고, 할 일 후보는 제안함에
+  검토 대기로 넣는다 (원칙 2, ADR 0015 — Todo 는 사람이 승인할 때 만들어진다).
 - 입력(보낸 글 + 모델 + 프롬프트 버전)이 같으면 저장된 정리를 그대로 돌려준다.
   `force` 면 다시 부른다.
 - 하루 예산(`[ai] daily_budget_usd`, 이 PC 시간대 0시부터)을 넘으면 부르지 않는다.
@@ -32,6 +33,7 @@ from dpm.domain.profile import Profile
 from dpm.ports.clock import Clock
 from dpm.ports.llm import Effort, LLMClient
 from dpm.ports.uow import UnitOfWorkFactory
+from dpm.services.suggestions import sync_digest_suggestions
 
 log = logging.getLogger(__name__)
 
@@ -136,6 +138,7 @@ class MailDigestService:
         with self._uow_factory() as uow:
             uow.ai_usage.add(usage)
             uow.digests.save(digest)
+            sync_digest_suggestions(uow, digest, now=now)  # 할 일 후보 → 제안함 (4-2)
             uow.commit()
         log.info(
             "메일 AI 정리",

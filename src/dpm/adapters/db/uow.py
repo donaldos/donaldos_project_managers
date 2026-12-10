@@ -23,6 +23,7 @@ from dpm.adapters.db.repositories import (
     SqlOrganizationRepository,
     SqlProjectRepository,
 )
+from dpm.adapters.db.todos import SqlSuggestionRepository, SqlTodoRepository
 from dpm.adapters.db.traits import SqlProjectTraitRepository
 from dpm.core.errors import DatabaseError
 
@@ -44,6 +45,8 @@ class SqlAlchemyUnitOfWork:
     handling: SqlMailHandlingRepository
     digests: SqlMailDigestRepository
     ai_usage: SqlAiUsageRepository
+    todos: SqlTodoRepository
+    suggestions: SqlSuggestionRepository
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
@@ -68,6 +71,8 @@ class SqlAlchemyUnitOfWork:
         self.handling = SqlMailHandlingRepository(session)
         self.digests = SqlMailDigestRepository(session)
         self.ai_usage = SqlAiUsageRepository(session)
+        self.todos = SqlTodoRepository(session)
+        self.suggestions = SqlSuggestionRepository(session)
         return self
 
     def __exit__(

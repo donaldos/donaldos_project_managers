@@ -1,0 +1,6 @@
+{# 제안 하나를 처리한 뒤 그 자리 — 등록(todo) 또는 무시 #}
+{% if todo %}
+<p class="suggestion-done">✓ 등록했습니다 — <a href="/todos/{{ todo.id }}">{{ todo.title }}</a></p>
+{% else %}
+<p class="suggestion-done muted">무시했습니다.</p>
+{% endif %}

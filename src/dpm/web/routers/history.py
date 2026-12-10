@@ -6,8 +6,9 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from dpm.domain.audit import AuditAction, AuditEntry
+from dpm.domain.todos import TodoFilter
 from dpm.web.deps import render, services
-from dpm.web.present import ENTITY_LABELS, HANDLING_ENTITY
+from dpm.web.present import ENTITY_LABELS, HANDLING_ENTITY, TODO_ENTITY
 
 router = APIRouter()
 
@@ -30,6 +31,9 @@ def history(request: Request, entity: str = "") -> HTMLResponse:
     titles[("profile", "me")] = "내 프로필"
     titles |= {("contact", c.id): c.name for c in contacts}
     titles |= {_key(e): "받은 메일" for e in entries if e.entity == HANDLING_ENTITY}
+    if any(e.entity == TODO_ENTITY for e in entries):
+        todos = svc.todos().find(TodoFilter(status=None))
+        titles |= {(TODO_ENTITY, v.todo.id): v.todo.title for v in todos}
     for e in entries:  # 삭제된 항목은 삭제 이력에 남은 값으로
         if e.action == AuditAction.DELETED:
             titles.setdefault(_key(e), _title_from_diff(e))
@@ -42,7 +46,9 @@ def history(request: Request, entity: str = "") -> HTMLResponse:
             "entity": selected,
             "entities": ENTITY_LABELS,
             "titles": {_key(e): titles.get(_key(e), "(삭제됨)") for e in entries},
-            "org_names": {o.id: o.name for o in orgs} | {c.id: c.name for c in contacts},
+            "org_names": {o.id: o.name for o in orgs}
+            | {c.id: c.name for c in contacts}
+            | {p.id: f"{p.code} · {p.name}" for p in projects},
         },
     )
 

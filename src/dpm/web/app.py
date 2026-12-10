@@ -32,6 +32,8 @@ from dpm.services.members import ProjectMemberService
 from dpm.services.organizations import OrganizationService
 from dpm.services.profile import ProfileService
 from dpm.services.projects import ProjectService
+from dpm.services.suggestions import SuggestionService
+from dpm.services.todos import TodoService
 from dpm.services.traits import ProjectTraitService
 from dpm.services.transfer import TransferService
 from dpm.web import present
@@ -47,6 +49,7 @@ from dpm.web.routers import (
     pages,
     profile,
     projects,
+    todos,
     traits,
     transfer,
 )
@@ -89,6 +92,10 @@ class WebServices(Protocol):
     def calendar(self) -> CalendarService: ...
 
     def job_status(self) -> JobStatusService: ...
+
+    def todos(self) -> TodoService: ...
+
+    def suggestions(self) -> SuggestionService: ...
 
 
 class Lifecycle(Protocol):
@@ -178,5 +185,6 @@ def create_app(services: WebServices, *, lifecycle: Sequence[Lifecycle] = ()) ->
     app.include_router(transfer.router)
     app.include_router(mails.router)
     app.include_router(jobs.router)
+    app.include_router(todos.router)
     app.add_exception_handler(NotFoundError, _not_found)
     return app

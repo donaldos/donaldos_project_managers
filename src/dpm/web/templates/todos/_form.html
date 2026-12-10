@@ -1,0 +1,37 @@
+{# 할 일 입력 칸 (직접 추가·고치기·제안 등록이 함께 쓴다).
+   v: {title, owner, due, priority, project_id, note} 문자열 · p: id 앞에 붙일 글자 · note: 메모 칸을 보일지 #}
+{% macro todo_fields(p, v, owners, priorities, projects, title_max, note_max, note=False) -%}
+<div class="field field-wide">
+  <label for="{{ p }}title">할 일 <span class="req">*</span></label>
+  <input id="{{ p }}title" name="title" required maxlength="{{ title_max }}" value="{{ v.title }}">
+</div>
+<div class="field">
+  <label for="{{ p }}owner">담당</label>
+  <select id="{{ p }}owner" name="owner">
+    {% for o in owners %}<option value="{{ o.value }}" {% if v.owner == o.value %}selected{% endif %}>{{ o.label }}</option>{% endfor %}
+  </select>
+</div>
+<div class="field">
+  <label for="{{ p }}due">기한</label>
+  <input id="{{ p }}due" name="due" type="date" value="{{ v.due }}">
+</div>
+<div class="field">
+  <label for="{{ p }}priority">우선순위</label>
+  <select id="{{ p }}priority" name="priority">
+    {% for x in priorities %}<option value="{{ x.value }}" {% if v.priority == x.value %}selected{% endif %}>{{ x.label }}</option>{% endfor %}
+  </select>
+</div>
+<div class="field">
+  <label for="{{ p }}project">프로젝트</label>
+  <select id="{{ p }}project" name="project_id">
+    <option value="">(없음)</option>
+    {% for pr in projects %}<option value="{{ pr.id }}" {% if v.project_id == pr.id %}selected{% endif %}>{{ pr.code }} · {{ pr.name }}</option>{% endfor %}
+  </select>
+</div>
+{% if note %}
+<div class="field field-wide">
+  <label for="{{ p }}note">메모</label>
+  <textarea id="{{ p }}note" name="note" rows="3" maxlength="{{ note_max }}">{{ v.note }}</textarea>
+</div>
+{% endif %}
+{%- endmacro %}

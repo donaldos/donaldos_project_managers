@@ -18,12 +18,15 @@
         ("dashboard", "/", "대시보드"),
         ("projects", "/projects", "프로젝트"),
         ("mails", "/mails", "메일"),
+        ("todos", "/todos", "할 일"),
+        ("suggestions", "/suggestions", "AI 제안함"),
         ("organizations", "/organizations", "조직"),
         ("contacts", "/contacts", "담당자"),
         ("history", "/history", "변경 이력"),
         ("transfer", "/transfer", "내보내기·가져오기"),
       ] %}
-      <a href="{{ href }}" {% if page == key %}aria-current="page"{% endif %}>{{ label }}</a>
+      <a href="{{ href }}" {% if page == key %}aria-current="page"{% endif %}>{{ label }}
+        {%- if key == "suggestions" %} <span hx-get="/suggestions/badge" hx-trigger="load, every 60s" hx-swap="innerHTML"></span>{% endif %}</a>
       {% endfor %}
     </nav>
     {# 메일 수집 실패 배지 (2-9) — 1분마다 다시 확인 #}

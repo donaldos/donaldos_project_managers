@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "todos/_form.html" import todo_fields %}
+{% from "_macros.html" import change_list %}
+
+{% block title %}{{ todo.title }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <p class="muted"><a href="/todos">할 일</a></p>
+  <h1>{{ todo.title }}</h1>
+  <p class="muted">{{ todo.status.label }} · {{ todo.source.label }}에서 · {{ todo.created_at | local_dt }} 등록
+    {% if todo.mail_id %} · <a href="/mails/{{ todo.mail_id }}/thread">근거 메일</a>{% endif %}</p>
+</section>
+
+<form class="form todo-grid" hx-post="/todos/{{ todo.id }}">
+  {{ todo_fields("edit-", {"title": todo.title, "owner": todo.owner.value, "due": todo.due.isoformat() if todo.due else "",
+                           "priority": todo.priority.value, "project_id": todo.project_id or "", "note": todo.note},
+                 owners, priorities, projects, title_max, note_max, note=True) }}
+  <div><button type="submit" class="btn btn-primary">저장</button> <a class="btn" href="/todos">목록</a></div>
+</form>
+
+{% if history %}
+<h2>변경 이력</h2>
+<table class="table history">
+  <thead><tr><th>시각</th><th>동작</th><th>변경 내용</th></tr></thead>
+  <tbody>
+  {% for e in history %}
+    <tr><td class="nowrap">{{ e.at | local_dt }}</td><td>{{ action_label(e.action) }}</td><td>{{ change_list(e, project_names) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}
